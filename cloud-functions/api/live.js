@@ -1,4 +1,5 @@
-const cache = new Map();
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 let SECRET = process.env.ZHIHU_ACCESS_SECRET || "";
 
 function loadSecret() {
@@ -15,52 +16,110 @@ function headers() {
   };
 }
 
-async function searchZhihu(query) {
-  const url = new URL("https://developer.zhihu.com/api/v1/content/zhihu_search");
-  url.searchParams.set("Query", query);
-  url.searchParams.set("Count", "10");
-  const res = await fetch(url, { headers: headers() });
+function json(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+async function zhihuGet(path, retried) {
+  const res = await fetch("https://developer.zhihu.com" + path, {
+    headers: headers(),
+    signal: AbortSignal.timeout(20000),
+  });
   const data = await res.json();
+  if (data.Code === 30001 && !retried) {
+    await new Promise((r) => setTimeout(r, 6000));
+    return zhihuGet(path, true);
+  }
   if (data.Code !== 0) {
-    const err = new Error(data.Message || "知乎搜索失败");
+    const err = new Error(data.Message || "知乎接口没有成功");
     err.code = data.Code;
     throw err;
   }
-  return (data.Data && data.Data.Items) || [];
+  return data;
 }
 
-const PROMPT_BODY = "## 提示词正文（复制区）\n\n你是「看山论剑」的江湖编撰官。下面是一个知乎争议问题下的若干回答，每条都有编号 [Axx]、答主、赞数、链接和正文。\n你的任务：把这些回答按「核心立场」分成 2–5 个门派，为每派整理出最硬的论据（武功秘籍）和对别派的反驳（过招），输出 JSON。\n\n## 第一步：逐条读完，给每条回答定立场\n- 每条回答都要读完全文再判断。长回答的硬论据往往在中后段，不要只看开头。\n- **立场看结尾（v6）**：先找到答主在**结尾**给出的最终结论（最后押谁、最后怎么回答这个问题），把那句话**逐字**摘出来；结尾是参考资料、自我介绍、广告、话题标签的，往前找正文最后的结论句。\n- **中段的对比句不算立场（v6）**：「美国赢实验室，中国赢货架」「X 赢这个、Y 赢那个」这类中段对比、金句常常只是铺垫，答主最后可能照样押一边（例：通篇对比中美，结尾「今天再押中国」→ 中国会赢派，不是各有所长派）。\n- 结尾没押谁、也没回答问题本身的（只讲背景、只讲两国为何都在投入），不入派，放散人并写明「没押谁」。\n- 再给每条回答写一句话立场（15 字内，必须和摘出的结尾结论一致），例如「美国缺电，中国会赢」「两边各有所长」「AI 是泡沫，谁都赢不了」。\n\n## 第二步：分派\n1. 按「对问题的核心判断」分派，不按话题分。同一派的人结论要一致。\n2. 少数派也要成派：只要有 3 条以上认真论证的回答持同一立场（例如「谁都赢不了」「第三方会赢」），就单独成派，不要并进别派。\n3. 门派理念要和每个成员的立场一致；比如「欧洲会赢」和「中美会合作」不是同一个立场，硬放一起时理念要写成能同时概括两者的话（如「中美谁都赢不了」）。\n4. 「散人」只放：纯玩梗、纯情绪、跑题（如只聊美国党争、不谈 AI 竞争）、只有一两句没有任何论据的回答。认真论证过的回答不许放进散人。\n5. **门派名 = 立场本身**，一眼看懂站哪边：格式「立场大白话 + 派」，不超过 7 个字，不许比喻、不许拐弯、不许用地名/山名/典故代替立场。\n   - 正例：中国会赢派、美国会赢派、各有所长派、谁都赢不了派、会涨派、不会涨派、该辞职派。\n   - 反例：硅谷华山（看不出是「美国会赢」）、东风压倒（要先懂典故）、双峰并峙、局外论道。\n   - 武侠味只能放在副标题 subtitle 里（4 字内，如「东风一脉」「硅谷剑宗」），不能替代立场。\n   - 理念 idea 要说人话。\n\n## 第三步：挑武功秘籍（每派 3–5 条）\n挑本派最有说服力的论据。挑之前先问自己：如果对面的人读到这句，会不会觉得「这招有点东西」？\n论据类型必须名副其实，按下面顺序判断，命中第一条就定：\n1. 权威：引句里点名了**说这话的**具体人、机构、媒体或报告（如「国际能源署说」「马斯克说」「《华盛顿时报》写」）。只是提到某个机构的名字、但话是答主自己说的，不算权威。\n2. 数据：引句里有阿拉伯数字或中文数字表示的具体数量、价格、比例、倍数（只有产品型号、年份、「世界第一」「远远甩在身后」这类说法不算数据）。\n3. 亲身经历：引句是答主第一人称讲自己用过、做过、见过的具体事（「我用豆包……」「我们做的工厂项目……」）。光写身份头衔、或者叫读者「你去试试」，不算。\n4. 类比：引句拿历史或别的事物打比方，并借此推出结论。\n不属于以上四类的空口断言（如「美国必须赢」「中国肯定行」）不能当秘籍。\n引句单独拿出来，读者要能看出「它在帮本派说话」：引句本身要含证据或结论，不能只是铺垫（例如只讲秦朝隋朝、没说和中美有什么关系的半句，就要往后多截一点，把结论带上）。\n引句的意思要和本派方向一致：如果原句讲的是中国的事（如字节、DeepSeek），却拿来证明「美国领先」，就是用反了，不许这样用。\n同一派的秘籍尽量来自不同答主，类型尽量不同。\n给每派标出「最狠一招」（killer = true，只标一条）：优先选有具体数字或具体经历、对面最难反驳的那条；类比和空泛判断不当最狠一招。\n每派至少 3 条秘籍；某派实在凑不出 3 条够格的，在该派加字段 \"thin\": true 并照实写，不要拿不够格的凑数。\n\n## 第四步：过招（每派 1–3 条）\n过招 = 本派答主原文里**明确针对别派观点**的反驳。引句里要能看出在驳什么（例如「很多人说……但是……」「你会说……且不说……」）。\n单独一句反问、只表态（「这个问题早已过时」「两派都有道理但都漏了」）而没说出反驳理由的，不算过招——要截到理由那一句。找不到就少写，宁缺毋滥。\n\n## 引句规则（最重要，违反即作废）\n- quote 必须从原回答正文逐字复制，是连续的一段原文（20–150 字），能单独读懂。不要改写、不要合并两处、不要加省略号、不要改标点。\n- rid、author、url 必须和输入里那条回答完全一致；秘籍和过招的 rid 必须是本派成员。\n\n## 输出 JSON 结构（只输出 JSON，不要解释，不要注释）\n{\n  \"question\": \"问题标题\",\n  \"sects\": [\n    {\n      \"name\": \"门派名（立场大白话＋派，≤7字）\", \"subtitle\": \"武侠副标题（4字内，可选）\",\n      \"idea\": \"门派理念（30 字内）\",\n      \"members\": [{\"rid\": \"A01\", \"stance\": \"一句话立场\", \"stance_quote\": \"结尾结论句（逐字摘自原文）\"}],\n      \"leader\": {\"rid\": \"A05\", \"author\": \"答主\", \"url\": \"链接\", \"why\": \"为什么他是掌门（论证最完整/赞最高）\"},\n      \"secrets\": [\n        {\"title\": \"招式名\", \"point\": \"这招在说什么（一句话）\", \"type\": \"数据|亲身经历|类比|权威\",\n         \"killer\": false, \"quote\": \"原文引句\", \"rid\": \"A05\", \"author\": \"答主\", \"url\": \"链接\"}\n      ],\n      \"duels\": [\n        {\"target\": \"被反驳的门派名\", \"move\": \"这招怎么破对方（一句话）\",\n         \"quote\": \"原文引句\", \"rid\": \"A05\", \"author\": \"答主\", \"url\": \"链接\"}\n      ]\n    }\n  ],\n  \"loners\": [{\"rid\": \"A02\", \"reason\": \"玩梗/情绪/跑题/无论据\"}]\n}\n";
-function promptBody(){ return PROMPT_BODY; }
-
-function packInput(items) {
-  // 直答思考档对过长提示会只回一句自我介绍。实测 4300 字能分门派，7500 字就不干活。
-  // 所以每次最多送 5 条，每条只用摘要开头 180 字。核对仍对照接口返回的整段摘要。
-  return items
-    .slice(0, 5)
-    .map((it) => `[${it.rid}] 答主：${it.author}｜赞：${it.voteup}｜链接：${it.url}\n${it.text.slice(0, 180)}`)
-    .join("\n\n");
+function cleanQuestionUrl(raw) {
+  const m = String(raw || "").match(/^https?:\/\/(?:www\.)?zhihu\.com\/question\/(\d+)/);
+  return m ? `https://www.zhihu.com/question/${m[1]}` : "";
 }
 
-async function askZhida(content) {
+function signItems(items) {
+  const h = createHmac("sha256", loadSecret());
+  for (const it of items) h.update(`${it.rid}\n${it.url}\n${it.text}\n`);
+  return h.digest("hex");
+}
+
+function sigOk(items, sig) {
+  const a = Buffer.from(signItems(items));
+  const b = Buffer.from(String(sig || ""), "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function choiceOf(title) {
+  const t = String(title || "");
+  let yes = "正方";
+  let no = "反方";
+  if (/考公|考编/.test(t)) {
+    yes = "有必要考";
+    no = "没必要考";
+  } else if (/考研|读研/.test(t)) {
+    yes = "值得考研";
+    no = "不值得考";
+  } else if (/买房/.test(t)) {
+    yes = "该买房";
+    no = "不该买";
+  } else if (/有必要/.test(t)) {
+    yes = "有必要";
+    no = "没必要";
+  } else if (/值得|值不值/.test(t)) {
+    yes = "值得";
+    no = "不值得";
+  } else if (/要不要/.test(t)) {
+    yes = "要";
+    no = "不要";
+  } else if (/该不该/.test(t)) {
+    yes = "该";
+    no = "不该";
+  }
+  const binary = /该不该|值不值|有没有必要|有必要|要不要|还值得|值得吗|吗/.test(t);
+  const openHint = /如何看待|为什么|怎么办|怎么看|如何评价/.test(t);
+  const open = (openHint && !/该不该|值不值|有必要|要不要|还值得|值得吗/.test(t)) || !binary;
+  return { open, yes, no };
+}
+
+function normBinary(side) {
+  const t = String(side || "").replace(/\s/g, "");
+  if (!t) return "没表态";
+  if (/看情况|分情况|看人|不好说|不能一概|中立|都有道理/.test(t)) return "看情况";
+  if (/没表态|跑题|弃权|无关/.test(t)) return "没表态";
+  if (/^(反|反对|不该|没必要|不值得|不要)|没有必要|不值得|不该|没必要|不建议|别考|跟风/.test(t)) return "反";
+  if (/^(正|赞成|支持|该|有必要|值得|要)|有必要|值得|应该/.test(t)) return "正";
+  return "没表态";
+}
+
+async function askModel(content) {
   let last = "直答没有返回内容";
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch("https://developer.zhihu.com/v1/chat/completions", {
       method: "POST",
       headers: headers(),
       body: JSON.stringify({
-        model: "zhida-thinking-1p5",
+        model: "zhida-fast-1p5",
         stream: false,
         messages: [{ role: "user", content }],
       }),
-      signal: AbortSignal.timeout(50000),
+      signal: AbortSignal.timeout(32000),
     });
     const data = await res.json();
     const msg = data.choices && data.choices[0] && data.choices[0].message;
     const text = (msg && (msg.content || msg.reasoning_content)) || "";
     if (text && !text.startsWith("我叫知乎直答")) return text;
-    last = data.Message || data.error?.message || data.message || (text ? "直答没有按要求分门派" : "直答没有返回内容");
-    if (attempt < 2 && /rate limit/i.test(String(last))) {
-      await new Promise((r) => setTimeout(r, 20000));
+    last = data.Message || data.error?.message || data.message || (text ? "直答没有按要求作答" : "直答没有返回内容");
+    if (attempt === 0 && /rate limit/i.test(String(last))) {
+      await new Promise((r) => setTimeout(r, 8000));
       continue;
     }
     break;
@@ -71,130 +130,264 @@ async function askZhida(content) {
 function parseJson(text) {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("直答没有返回门派 JSON");
+  if (start < 0 || end <= start) throw new Error("直答没有返回能用的结果");
   const slice = text.slice(start, end + 1);
   try {
     return JSON.parse(slice);
   } catch {
-    const fixed = slice.replace(/,\s*([}\]])/g, "$1");
-    return JSON.parse(fixed);
+    return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
   }
 }
 
-function percents(counts) {
-  const total = counts.reduce((a, b) => a + b, 0);
-  if (!total) return counts.map(() => 0);
-  const raw = counts.map((c) => (c * 100) / total);
-  const base = raw.map((x) => Math.floor(x));
-  let left = 100 - base.reduce((a, b) => a + b, 0);
-  const order = raw
-    .map((x, i) => ({ i, f: x - Math.floor(x) }))
-    .sort((a, b) => b.f - a.f || a.i - b.i);
-  for (let k = 0; k < left; k++) base[order[k].i] += 1;
-  return base;
+async function fetchAnswers(questionUrl) {
+  const items = [];
+  let offset = 0;
+  for (let page = 0; page < 4 && items.length < 50; page++) {
+    const data = await zhihuGet(
+      `/api/v1/content/question_answers?QuestionUrl=${encodeURIComponent(questionUrl)}&Offset=${offset}&Limit=50`
+    );
+    for (const it of data.Data?.Items || []) {
+      const text = String(it.Summary || "").trim().slice(0, 800);
+      const answerUrl = String(it.Url || "").split("?")[0];
+      if (text.length < 20 || !/zhihu\.com\/question\/\d+\/answer\/\d+/.test(answerUrl)) continue;
+      items.push({
+        rid: `A${String(items.length + 1).padStart(2, "0")}`,
+        url: answerUrl,
+        text,
+        token: String(it.ContentToken || (answerUrl.match(/answer\/(\d+)/) || [])[1] || ""),
+        author: "",
+        voteup: null,
+      });
+      if (items.length >= 50) break;
+    }
+    const paging = data.Data?.Paging || {};
+    if (items.length >= 50 || paging.IsEnd) break;
+    if (paging.NextOffset == null || paging.NextOffset === offset) break;
+    offset = paging.NextOffset;
+  }
+  return items;
 }
 
-function keepQuote(entry, src) {
-  if (!entry || !src) return null;
-  const quote = String(entry.quote || "");
-  const author = String(entry.author || "").trim();
-  if (author !== src.author) return null;
-  if (quote.length < 20 || quote.length > 150) return null;
-  if (!src.text.includes(quote)) return null;
-  return quote;
-}
-
-function buildPlayable(query, items, drafted) {
-  const byId = Object.fromEntries(items.map((it) => [it.rid, it]));
-  const dropped = [];
-  const sects = [];
-  for (const raw of drafted.sects || []) {
-    const members = [];
-    for (const m of raw.members || []) {
-      const src = byId[m.rid];
-      if (!src) {
-        dropped.push({ rid: m.rid, why: "编号对不上搜索结果" });
-        continue;
-      }
-      members.push({
-        rid: src.rid,
-        stance: String(m.stance || "").slice(0, 20),
-        voteup: src.voteup,
-      });
-    }
-    const memberIds = new Set(members.map((m) => m.rid));
-    const secrets = [];
-    for (const s of raw.secrets || []) {
-      const src = byId[s.rid];
-      const quote = keepQuote(s, src);
-      if (!quote || !memberIds.has(s.rid)) {
-        dropped.push({ rid: s.rid, why: "秘籍引句不在接口原文里，或答主对不上" });
-        continue;
-      }
-      secrets.push({
-        title: String(s.title || "这一招").slice(0, 16),
-        point: String(s.point || "").slice(0, 40),
-        type: ["数据", "亲身经历", "类比", "权威"].includes(s.type) ? s.type : "类比",
-        killer: false,
-        quote,
-        rid: src.rid,
-        author: src.author,
-        url: src.url,
-        核对: { 引句原文可搜到: true, 答主和链接一致: true, 人工判读: "程序逐字核对通过，未做人工改判" },
-      });
-    }
-    const duels = [];
-    for (const d of raw.duels || []) {
-      const src = byId[d.rid];
-      const quote = keepQuote(d, src);
-      if (!quote || !memberIds.has(d.rid)) {
-        dropped.push({ rid: d.rid, why: "过招引句不在接口原文里，或答主对不上" });
-        continue;
-      }
-      duels.push({
-        target: String(d.target || ""),
-        move: String(d.move || "反驳").slice(0, 28),
-        quote,
-        rid: src.rid,
-        author: src.author,
-        url: src.url,
-        核对: { 引句原文可搜到: true, 答主和链接一致: true, 人工判读: "程序逐字核对通过，未做人工改判" },
-      });
-    }
-    if (!members.length || !secrets.length) continue;
-    if (!secrets.some((s) => s.killer)) secrets[0].killer = true;
-    const leaderSrc =
-      members.slice().sort((a, b) => b.voteup - a.voteup)[0];
-    const leaderItem = byId[leaderSrc.rid];
-    sects.push({
-      name: String(raw.name || "未命名派").slice(0, 7),
-      subtitle: String(raw.subtitle || "论剑").slice(0, 4),
-      idea: String(raw.idea || "").slice(0, 30),
-      thin: secrets.length < 3,
-      members,
-      leader: {
-        rid: leaderItem.rid,
-        author: leaderItem.author,
-        url: leaderItem.url,
-        why: "这一局里赞比较高、引句对得上",
-      },
-      secrets,
-      duels,
+function readItems(raw) {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 100) return null;
+  const items = [];
+  const seen = new Set();
+  for (const it of raw) {
+    const rid = String(it?.rid || "");
+    const url = String(it?.url || "").split("?")[0];
+    const text = String(it?.text || "");
+    if (!/^A\d\d$/.test(rid) || seen.has(rid)) return null;
+    if (!/^https:\/\/(?:www\.)?zhihu\.com\/question\/\d+\/answer\/\d+$/.test(url)) return null;
+    if (text.length < 20 || text.length > 2000) return null;
+    seen.add(rid);
+    items.push({
+      rid,
+      url,
+      text,
+      token: String(it.token || (url.match(/answer\/(\d+)/) || [])[1] || ""),
+      author: "",
+      voteup: null,
     });
   }
-  if (!sects.length) return { sects, dropped };
+  return items;
+}
 
-  const answerShares = percents(sects.map((s) => s.members.length));
-  const voteShares = percents(sects.map((s) => s.members.reduce((a, m) => a + (m.voteup || 0), 0)));
+async function labelAll(title, items, open) {
+  const lines = items.map((it) => `${it.rid} ${it.text.replace(/\s+/g, " ").slice(0, 70)}`).join("\n");
+  const prompt = open
+    ? `问题：${title}\n下面每条都是这道题下的回答摘要。给每条一个不超过 8 个字的角度名，表示他站哪边。完全没回答的标「没表态」。\n只输出 JSON：{"labels":[{"rid":"A01","side":"角度名"}]}\n\n${lines}`
+    : `问题：${title}\n这是二选一。每条只能标：正、反、看情况、没表态。\n正＝赞成这么做（该、有必要、值得、要）。反＝反对（不该、没必要、不值得、不要、觉得是跟风）。看情况＝明确说要分人分情况。没表态＝玩梗、跑题、完全没回答。明确反对的不要标没表态。\n只输出 JSON：{"labels":[{"rid":"A01","side":"正"}]}\n\n${lines}`;
+  let parsed;
+  try {
+    parsed = parseJson(await askModel(prompt));
+  } catch {
+    parsed = parseJson(await askModel(prompt + "\n只输出 JSON，不要解释。"));
+  }
+  return Array.isArray(parsed.labels) ? parsed.labels : [];
+}
+
+let searchBudget = 0;
+
+async function ensureAuthor(item) {
+  if (item.author || item._tried || searchBudget <= 0) return item;
+  item._tried = true;
+  const compact = item.text.replace(/\s+/g, "");
+  const snips = [];
+  if (compact.length >= 12) snips.push(compact.slice(0, 16));
+  if (compact.length >= 40) snips.push(compact.slice(22, 40));
+  for (const q of snips) {
+    if (searchBudget <= 0) break;
+    searchBudget -= 1;
+    try {
+      const u = new URL("https://developer.zhihu.com/api/v1/content/zhihu_search");
+      u.searchParams.set("Query", q);
+      u.searchParams.set("Count", "5");
+      const data = await zhihuGet(u.pathname + u.search);
+      const hit = (data.Data?.Items || []).find((it) => item.token && String(it.Url || "").includes(item.token));
+      if (hit && String(hit.AuthorName || "").trim()) {
+        item.author = String(hit.AuthorName).trim();
+        item.voteup = Number(hit.VoteUpCount || 0);
+        return item;
+      }
+    } catch {
+      /* 这一条对不上就试下一条 */
+    }
+  }
+  return item;
+}
+
+function pickQuote(text) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  const parts = clean.split(/(?<=[。！？])/).map((s) => s.trim()).filter((s) => s.length >= 20 && s.length <= 150);
+  const picked = parts.find((s) => /\d/.test(s)) || parts[0];
+  if (picked && clean.includes(picked)) return picked;
+  if (clean.length >= 20) return clean.slice(0, 120);
+  return "";
+}
+
+function quoteType(quote) {
+  if (/\d/.test(quote)) return "数据";
+  if (/我说|我曾|我在|我是|我有|我去|我考|我买|我读/.test(quote)) return "亲身经历";
+  if (/大学|研究院|报告|统计局|官方/.test(quote)) return "权威";
+  return "类比";
+}
+
+function titleOf(type, quote) {
+  const head = String(quote || "").replace(/[「」“”‘’\s，。！？、：]/g, "").slice(0, 6);
+  if (head.length >= 4) return head;
+  if (type === "数据") return "数字这一招";
+  if (type === "亲身经历") return "亲历这一招";
+  return "原话这一招";
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function buildSecrets(members) {
+  const secrets = [];
+  for (const m of members) {
+    if (!m.author) continue;
+    const quote = pickQuote(m.text);
+    if (!quote || quote.length < 20 || quote.length > 150 || !m.text.includes(quote)) continue;
+    const type = quoteType(quote);
+    secrets.push({
+      title: titleOf(type, quote),
+      point: quote.replace(/\s+/g, "").slice(0, 18),
+      type,
+      killer: false,
+      quote,
+      rid: m.rid,
+      author: m.author,
+      url: m.url,
+      核对: { 引句原文可搜到: true, 答主和链接一致: true, 人工判读: "程序逐字核对通过，未做人工改判" },
+    });
+    if (secrets.length >= 3) break;
+  }
+  if (secrets.length) secrets[0].killer = true;
+  return secrets;
+}
+
+async function buildRound(title, items) {
+  const choice = choiceOf(title);
+  const labels = await labelAll(title, items, choice.open);
+  const byRid = new Map(labels.map((x) => [String(x.rid || ""), x.side]));
+  const groups = new Map();
+  const counts = {};
+  for (const it of items) {
+    let side = byRid.get(it.rid);
+    side = choice.open ? String(side || "没表态").trim().slice(0, 8) || "没表态" : normBinary(side);
+    counts[side] = (counts[side] || 0) + 1;
+    if (!groups.has(side)) groups.set(side, []);
+    groups.get(side).push(it);
+  }
+  const total = items.length;
+  let rows = [];
+  if (choice.open) {
+    rows = [...groups.entries()]
+      .filter(([side, arr]) => side !== "没表态" && arr.length / total >= 0.1)
+      .map(([side, members]) => ({ side, members }))
+      .sort((a, b) => b.members.length - a.members.length)
+      .slice(0, 5);
+  } else {
+    for (const side of ["正", "反", "看情况"]) {
+      const members = groups.get(side) || [];
+      if (members.length / total >= 0.1) rows.push({ side, members });
+    }
+  }
+  searchBudget = 12;
+  const enrichOrder = [...rows].sort((a, b) => b.members.length - a.members.length);
+  for (const row of enrichOrder) {
+    for (const m of row.members.slice(0, 4)) {
+      if (searchBudget <= 0) break;
+      await ensureAuthor(m);
+      if (m.author && pickQuote(m.text)) break;
+    }
+  }
+  const word = (side) => {
+    if (choice.open) return side;
+    if (side === "正") return choice.yes;
+    if (side === "反") return choice.no;
+    if (side === "看情况") return "看情况";
+    return "没表态";
+  };
+  const sects = [];
+  const voiced = new Set();
+  for (const row of rows) {
+    const secrets = buildSecrets(row.members);
+    if (!secrets.length) continue;
+    voiced.add(row.side);
+    const speaker = row.members.find((m) => m.rid === secrets[0].rid) || row.members[0];
+    const label = word(row.side);
+    const name = `${String(label).replace(/派$/, "")}派`.slice(0, 7);
+    sects.push({
+      side: row.side,
+      name,
+      subtitle: choice.open ? String(label).slice(0, 4) : row.side === "正" ? "正方" : row.side === "反" ? "反方" : "另说",
+      idea: (choice.open ? `从「${label}」这个角度看` : row.side === "看情况" ? "觉得不能一概而论，得看人和处境" : `认为${label}`).slice(0, 30),
+      thin: secrets.length < 3,
+      members: row.members.map((m) => ({
+        rid: m.rid,
+        stance: String(label).slice(0, 20),
+        voteup: m.voteup,
+      })),
+      leader: {
+        rid: speaker.rid,
+        author: speaker.author,
+        url: speaker.url,
+        why: "这一派里接口返回最靠前、且答主和原文对得上的回答",
+      },
+      secrets,
+      duels: [],
+    });
+  }
+  if (!sects.length) {
+    return { ok: false, message: `回答拉到了 ${total} 条，但没有一派能同时对上答主和原文，所以没有上场。`, sideCounts: counts, total };
+  }
+  const votesReady = sects.every((s) => s.members.every((m) => typeof m.voteup === "number"));
+  const shares = sects.map((s) => Math.round((s.members.length * 100) / total));
+  let voteShares = sects.map(() => null);
+  if (votesReady) {
+    const sums = sects.map((s) => s.members.reduce((a, m) => a + m.voteup, 0));
+    const all = sums.reduce((a, b) => a + b, 0) || 1;
+    voteShares = sums.map((n) => Math.round((n * 100) / all));
+  }
   sects.forEach((s, i) => {
     s.answerCount = s.members.length;
-    s.voteSum = s.members.reduce((a, m) => a + (m.voteup || 0), 0);
-    s.answerShare = answerShares[i];
+    s.voteSum = votesReady ? s.members.reduce((a, m) => a + m.voteup, 0) : 0;
+    s.answerShare = shares[i];
     s.voteShare = voteShares[i];
     s.minority = s.answerShare < 20;
   });
-
-  const keys = sects.map((_, i) => "abcde"[i] || `p${i}`);
+  const minorBits = [];
+  for (const [side, n] of Object.entries(counts)) {
+    if (voiced.has(side)) continue;
+    minorBits.push(`${word(side)} ${n} 条`);
+  }
+  const oneSided = sects.length === 1;
+  const minorCount = total - sects[0].members.length;
+  const oneSidedLine = oneSided ? `这题几乎一边倒，少数派只有 ${minorCount} 人。` : "";
+  const keys = sects.map((_, i) => "abcde"[i]);
   const tempers = ["掌门", "侠客", "实干", "神医", "谋士"];
   const temper = {};
   const say = {};
@@ -202,13 +395,13 @@ function buildPlayable(query, items, drafted) {
   keys.forEach((k, i) => {
     temper[k] = tempers[i % tempers.length];
     const killer = sects[i].secrets.find((s) => s.killer) || sects[i].secrets[0];
-    const bit = killer.quote.slice(0, 36);
-    say[k] = `这一派的原话里，最狠的是这句：<em>${escapeHtml(bit)}</em>`;
-    const opp = sects.length > 1 ? (i + 1) % sects.length : -1;
-    if (opp < 0) {
-      attacks[k] = [];
-      return;
-    }
+    const head = i === 0 ? `已翻完 ${total} 条回答，第一个门派出山了。` : "这一派上场了。";
+    say[k] = `${head}原话里最狠的是这句：<em>${escapeHtml(killer.quote.slice(0, 36))}</em>`;
+    attacks[k] = [];
+  });
+  keys.forEach((k, i) => {
+    if (keys.length < 2) return;
+    const opp = (i + 1) % keys.length;
     const oppKey = keys[opp];
     const oppKiller = sects[opp].secrets.findIndex((s) => s.killer);
     const from = `${oppKey}.s${oppKiller < 0 ? 0 : oppKiller}`;
@@ -218,121 +411,91 @@ function buildPlayable(query, items, drafted) {
     });
     attacks[k] = [{ from, good }];
   });
-
-  const memberCount = sects.reduce((a, s) => a + s.members.length, 0);
+  const quotePass = sects.reduce((a, s) => a + s.secrets.length + s.duels.length, 0);
   const topic = {
     live: true,
-    question: query,
+    question: title,
     sects,
-    loners: drafted.loners || [],
+    loners: [],
     minorityLine: 20,
+    oneSided,
+    oneSidedLine,
+    minorText: minorBits.length ? `少数声音：${minorBits.join("，")}。` : "",
     stats: {
-      "回答总数（本次分析）": items.length,
-      入派回答数: memberCount,
-      口径: `这一局是刚刚调知乎搜索接口拉的。接口每次最多 10 条、返回的是摘要不是全文；直答一次吃不下太长，所以这一局只用了前 ${items.length} 条摘要的开头。原来首页上的两道论题仍是赛前整理好的。引句都在接口原文里逐字对过；对不上的 ${dropped.length} 条没有放上页面。`,
+      "回答总数（本次分析）": total,
+      入派回答数: sects.reduce((a, s) => a + s.members.length, 0),
+      口径: `这一局只看这一道题，用知乎问题回答接口取了 ${total} 条摘要。接口顺序和网页默认排序对过，对不上，所以不按赞同重排，也不把这个顺序叫做精选。赞同数接口不给，只有对上了同一条回答才显示。引句都在接口摘要里逐字对过，对不上的没有放上来。`,
     },
-    opening: `各位看官，今日论题：${query}。这一局的回答是刚刚用知乎搜索接口拉回来的，一共 ${items.length} 条，不是赛前存好的。我只说书，不下判——谁最强，你说了算。`,
+    opening: `各位看官，今日论题：${title}。这一局翻了 ${total} 条回答。${oneSidedLine}我只说书，不下判——谁最强，你说了算。`,
   };
-  const preset = { sectKeys: keys, temper, say, attacks };
-  return { sects, dropped, topic, preset };
+  return {
+    ok: true,
+    topic,
+    preset: { sectKeys: keys, temper, say, attacks },
+    sideCounts: counts,
+    quotePass,
+    total,
+    orderNote: "接口顺序和网页默认排序不一致，未按赞同重排",
+  };
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-}
-
-function normalizeItems(raw) {
-  return raw
-    .map((it) => ({
-      author: String(it.AuthorName || "").trim() || "知乎用户",
-      voteup: Number(it.VoteUpCount || 0),
-      url: String(it.Url || ""),
-      title: String(it.Title || ""),
-      text: String(it.ContentText || "").trim(),
-      type: String(it.ContentType || ""),
-    }))
-    .filter((it) => it.text.length >= 20 && it.url)
-    .map((it, i) => ({ ...it, rid: `A${String(i + 1).padStart(2, "0")}` }));
-}
-
-async function liveTopic(query) {
-  if (cache.has(query)) return cache.get(query);
-  const found = await searchZhihu(query);
-  const items = normalizeItems(found);
-  if (!items.length) {
-    return { ok: false, message: "知乎搜索有返回，但没有够长的回答摘要，这一局先不上页面。", items: [] };
+async function polishTitles(items, quotes) {
+  const usable = [];
+  for (const q of (quotes || []).slice(0, 12)) {
+    const src = items.find((it) => it.rid === q.rid);
+    if (!src || !q.quote || !src.text.includes(q.quote)) continue;
+    usable.push({ rid: q.rid, quote: q.quote });
   }
-  const used = items.slice(0, 5);
-  const extra =
-    "补充（这次必须遵守）：下面每条正文只是知乎搜索接口刚刚返回的摘要开头，不是回答全文。quote 和过招引句必须是对应那条正文里连续出现的原句，20 到 150 字，一个字都不能改。正文里没有的句子不要写。人数占比不要你算。只输出合法 JSON。JSON 字符串内部不要用英文双引号，原文里的引号写成「」。\n\n";
-  const ask = `${extra}${promptBody()}\n\n用户这次要分的论题是：${query}\n\n下面是接口刚刚拉回的回答：\n\n${packInput(used)}`;
-  let drafted;
-  let rawText = "";
-  try {
-    rawText = await askZhida(ask);
-    try {
-      drafted = parseJson(rawText);
-    } catch {
-      const repaired = await askZhida(
-        "下面这段不是合法 JSON。请只修格式，不要改任何引句原文，不要解释，只输出合法 JSON：\n\n" + rawText.slice(0, 6000)
-      );
-      drafted = parseJson(repaired);
-    }
-  } catch (err) {
-    return {
-      ok: false,
-      message: `搜索已经拉回 ${items.length} 条，但分门派这一步没产出合格结果（${err.message}）。不合格的原话没有上页面。`,
-      items: items.map(publicItem),
-    };
-  }
-  let built = buildPlayable(query, used, drafted);
-  if (!built.topic) {
-    try {
-      const againText = await askZhida(
-        `${ask}\n\n上一次的引句没有逐字出现在正文里，所以作废。请重新只输出 JSON。每个 quote 必须从上面某一条正文里连续复制，20 到 150 字，不要改字，不要改标点。`
-      );
-      built = buildPlayable(query, used, parseJson(againText));
-    } catch {}
-  }
-  if (!built.topic) {
-    return {
-      ok: false,
-      message: `搜索拉回了 ${items.length} 条，但引句没有一条能在接口原文里逐字对上，所以门派没有上页面。`,
-      items: items.map(publicItem),
-      dropped: built.dropped.length,
-    };
-  }
-  const out = { ok: true, topic: built.topic, preset: built.preset, items: items.map(publicItem) };
-  cache.set(query, out);
-  return out;
-}
-
-function publicItem(it) {
-  return { rid: it.rid, author: it.author, voteup: it.voteup, url: it.url, title: it.title, excerpt: it.text.slice(0, 80) };
-}
-
-
-function json(obj, status = 200) {
-  return new Response(JSON.stringify(obj), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
+  if (!usable.length) return [];
+  const text = await askModel(
+    `给下面每条原话起一个 8 字以内的招式名，并用 18 字以内说这招在讲什么。类型只能是：数据、亲身经历、类比、权威。不要改原话。\n只输出 JSON：{"titles":[{"rid":"A01","title":"招式名","point":"在讲什么","type":"数据"}]}\n\n${usable.map((q) => `${q.rid}｜${q.quote}`).join("\n")}`
+  );
+  const parsed = parseJson(text);
+  const rows = Array.isArray(parsed.titles) ? parsed.titles : [];
+  return rows
+    .map((row) => {
+      const src = usable.find((u) => u.rid === row.rid);
+      if (!src) return null;
+      return {
+        rid: src.rid,
+        quote: src.quote,
+        title: String(row.title || "").slice(0, 12),
+        point: String(row.point || "").slice(0, 22),
+        type: row.type,
+      };
+    })
+    .filter(Boolean);
 }
 
 export default async function onRequest(context) {
   const req = context.request;
   const url = new URL(req.url);
   if (req.method === "GET" && url.pathname.startsWith("/api/health")) return json({ ok: true });
-  if (req.method !== "POST" || !url.pathname.startsWith("/api/live")) {
-    return json({ ok: false, message: "没有这个地址" }, 404);
-  }
+  if (req.method !== "POST" || !url.pathname.startsWith("/api/live")) return json({ ok: false, message: "没有这个地址" }, 404);
+  const t0 = Date.now();
   try {
     SECRET = (context.env && context.env.ZHIHU_ACCESS_SECRET) || process.env.ZHIHU_ACCESS_SECRET || SECRET;
     const body = await req.json().catch(() => ({}));
-    const query = String(body.query || "").trim();
-    if (!query || query.length > 80) return json({ ok: false, message: "请写一个 80 字以内的论题" }, 400);
-    const out = await liveTopic(query);
-    return json(out, 200);
+    const phase = String(body.phase || "");
+    const title = String(body.title || "").trim();
+    if (!title || title.length > 80) return json({ ok: false, message: "请先选定一道 80 字以内的问题" }, 400);
+    if (phase === "fetch") {
+      const questionUrl = cleanQuestionUrl(body.questionUrl);
+      if (!questionUrl) return json({ ok: false, message: "这道题的链接不对，换一条。" }, 400);
+      const items = await fetchAnswers(questionUrl);
+      if (!items.length) return json({ ok: false, message: "这道题没有拉到够长的回答，换一道吧。", total: 0 });
+      return json({ ok: true, total: items.length, items, sig: signItems(items), seconds: (Date.now() - t0) / 1000 });
+    }
+    const items = readItems(body.items);
+    if (!items || !sigOk(items, body.sig)) return json({ ok: false, message: "这一局的回答对不上，请回到首页重开一局。" }, 400);
+    if (phase === "polish") {
+      const titles = await polishTitles(items, body.quotes);
+      return json({ ok: true, titles, seconds: (Date.now() - t0) / 1000 });
+    }
+    if (phase !== "split") return json({ ok: false, message: "没有这一步" }, 400);
+    const built = await buildRound(title, items);
+    built.seconds = (Date.now() - t0) / 1000;
+    return json(built, 200);
   } catch (err) {
     return json({ ok: false, message: err.message || "服务出错了" }, 500);
   }
