@@ -130,6 +130,9 @@ export default async function onRequest(context) {
     }
     return json({ ok: true, questions: ranked.slice(0, 5) });
   } catch (err) {
-    return json({ ok: false, message: err.message || "找问题这一步没成功" });
+    const raw = String((err && err.message) || "");
+    const limited = /rate limit|too many|频繁|限流|30001/i.test(raw);
+    const message = limited ? "人有点多，刘看山喘口气" : (/[A-Za-z]/.test(raw) ? "找问题这一步没成功" : (raw || "找问题这一步没成功"));
+    return json({ ok: false, retry: limited, message });
   }
 }

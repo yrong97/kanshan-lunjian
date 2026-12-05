@@ -104,8 +104,16 @@ body[data-view=judge] #v-judge, body[data-view=duel] #v-duel, body[data-view=car
 .choice{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .choice button{font:inherit;font-weight:800;font-size:18px;padding:10px 18px;border-radius:4px;border:1px solid var(--line);background:#fff;cursor:pointer}
 .choice button.on{border-color:var(--red);color:var(--red)}
+.choice button[disabled]{opacity:.45;cursor:not-allowed}
 .choice input{flex:1;min-width:240px;font:inherit;font-size:18px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
+.steps{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:15px;font-weight:800;color:var(--ink3)}
+.steps span{padding:4px 12px;border:1px solid var(--line);border-radius:99px;background:rgba(255,255,255,.75)}
+.steps span.on{color:#fff6e6;background:var(--red);border-color:var(--red)}
+.steps span.done{color:var(--ink);border-color:rgba(30,80,70,.35)}
+.steps i{width:16px;height:2px;background:rgba(30,80,70,.25);display:inline-block}
 .livebar{position:relative;z-index:6;margin:10px 44px 0;padding:8px 14px;background:rgba(252,253,250,.95);border:1px solid var(--line);border-left:6px solid var(--red);font-size:15px;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.livebar.wrap{white-space:normal}
+#retrySplit[hidden],#oathNoted[hidden]{display:none !important}
 .livebar[hidden]{display:none}
 
 /* ---------- 开场 ---------- */
@@ -350,12 +358,15 @@ body:not([data-view=sect]) .next{display:none}
 <section class="view" id="v-oath"><div class="sheet">
   <div class="h-sec">开局亮剑</div>
   <div class="sub" id="oathQ"></div>
+  <p class="sub" id="oathHint">门派分好会自动开打，你可以趁这会儿先站个边</p>
+  <div class="steps" id="oathSteps"><span data-step="fetch">翻回答</span><i></i><span data-step="split">分门派</span><i></i><span data-step="show">第一派出山</span></div>
   <div class="host" style="margin-top:18px"><div class="lks" role="img" aria-label="说书人刘看山"></div><div class="bubble" id="oathSay">开打之前，你先说说你站哪边？</div></div>
   <div id="oathChoices" class="choice"></div>
   <div class="h-sec" style="font-size:32px;margin-top:28px">押一注</div>
   <div class="sub">你猜这题哪派人最多？全部分完再揭晓。</div>
   <div id="betChoices" class="choice"></div>
-  <div class="actions"><button class="btn ghost" id="oathSkip" type="button">先不表态</button></div>
+  <div class="actions"><button class="btn ghost" id="oathSkip" type="button">先不表态</button><button class="btn" id="retrySplit" type="button" hidden>再试一次</button></div>
+  <p class="sub" id="oathNoted" hidden></p>
 </div></section>
 
 <!-- ② 开场 -->
@@ -469,6 +480,8 @@ history.replaceState({kslj:"home"}, "");
 window.addEventListener("popstate", (ev) => {
   const s = (ev.state && ev.state.kslj) || "home";
   if (s !== "play" && liveAbort) liveAbort.abort();
+  stopTick();
+  $("retrySplit").hidden = true;
   $("waitbar").hidden = true;
   if (s === "home") $("liveMsg").textContent = "";
   if (s !== "play") document.body.dataset.view = "home";
@@ -480,6 +493,8 @@ let liveAbort = null;
 let livePack = null;
 $("toHome").onclick = ()=>{
   if (liveAbort) liveAbort.abort();
+  stopTick();
+  $("retrySplit").hidden = true;
   $("waitbar").hidden = true;
   $("liveMsg").textContent = "";
   go("home");
@@ -488,6 +503,8 @@ $("toHome").onclick = ()=>{
 $("goBack").onclick = ()=>{
   if (history.state && history.state.kslj && history.state.kslj !== "home") { history.back(); return; }
   if (liveAbort) liveAbort.abort();
+  stopTick();
+  $("retrySplit").hidden = true;
   $("waitbar").hidden = true;
   $("liveMsg").textContent = "";
   go("home");
@@ -526,6 +543,11 @@ function choiceOf(title){
 }
 let roundGen = 0;
 let oathState = { stance:"", side:"", bet:"", t0:0 };
+let roundReady = null;
+let roundShown = false;
+let retryLeft = null;
+let tickTimer = null;
+let preheatTimer = null;
 function voteLabel(s){ return s.voteShare==null ? "暂无" : (s.voteShare + "%"); }
 async function postLive(body, signal){
   const res = await fetch("/api/live", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body), signal });
@@ -533,11 +555,96 @@ async function postLive(body, signal){
   if (!data || typeof data.ok === "undefined") return { ok:false, message:"返回看不懂" };
   return data;
 }
+function stopTick(){ clearTimeout(tickTimer); tickTimer = null; }
+function drillOn(){ return /(?:\?|&)drill=limit(?:&|$)/.test(location.search); }
+function zhMsg(msg, fallback){
+  const t = String(msg || "").trim();
+  if (!t || /[A-Za-z]/.test(t)) return fallback || "这一步没做成，请再试一次";
+  return t;
+}
+function setStep(name){
+  const order = ["fetch","split","show"];
+  const at = order.indexOf(name);
+  document.querySelectorAll("#oathSteps span").forEach((el)=>{
+    const i = order.indexOf(el.dataset.step);
+    el.classList.toggle("on", i === at);
+    el.classList.toggle("done", at >= 0 && i < at);
+  });
+}
+function markNoted(btn){
+  if (btn){
+    btn.disabled = true;
+    btn.textContent = "已记下，等门派出山…";
+  }
+  $("oathSay").textContent = "已记下，等门派出山…";
+  $("oathNoted").hidden = false;
+  $("oathNoted").textContent = "已记下，等门派出山…";
+}
+function enterIfReady(){
+  if (roundReady && !roundShown && document.body.dataset.view === "oath") showFirstSect(roundReady);
+}
+function cacheId(url){ return "kslj:" + url; }
+function readClientCache(url){
+  try{
+    const raw = sessionStorage.getItem(cacheId(url));
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || !data.at || Date.now() - data.at > 30*60*1000) return null;
+    if (!data.split || !data.split.topic || !data.split.preset || !data.items || !data.sig) return null;
+    return data;
+  }catch(e){ return null; }
+}
+function writeClientCache(url, split, items, sig){
+  if (drillOn() || !url || !split || !split.topic || !items || !sig) return;
+  try{
+    sessionStorage.setItem(cacheId(url), JSON.stringify({
+      at: Date.now(),
+      split: { ok:true, topic: split.topic, preset: split.preset, cached:true },
+      items, sig
+    }));
+  }catch(e){}
+}
 function failRound(msg){
-  const t = msg || "这一局没跑通";
-  $("oathSay").textContent = t;
+  const t = zhMsg(msg, "这一局没跑通");
+  if (!$("oathSkip").disabled) $("oathSay").textContent = t;
   $("waitbar").hidden = false;
+  $("waitbar").classList.add("wrap");
   $("waitbar").textContent = t;
+}
+function showManualRetry(job){
+  retryLeft = job;
+  $("retrySplit").hidden = false;
+  $("retrySplit").disabled = false;
+  $("waitbar").hidden = false;
+  $("waitbar").classList.add("wrap");
+  $("waitbar").textContent = "人有点多，刘看山喘口气。点「再试一次」就接着分，不用回首页。";
+  if (!$("oathSkip").disabled) $("oathSay").textContent = "已经自动再试了两次，还是人太多。";
+}
+function waitSec(sec, signal, gen){
+  stopTick();
+  return new Promise((resolve, reject)=>{
+    let left = sec;
+    const finish = (err)=>{
+      stopTick();
+      if (signal) signal.removeEventListener("abort", onAbort);
+      if (err) reject(err); else resolve();
+    };
+    const onAbort = ()=> finish(new DOMException("aborted","AbortError"));
+    if (signal && signal.aborted) return finish(new DOMException("aborted","AbortError"));
+    if (signal) signal.addEventListener("abort", onAbort);
+    const tick = ()=>{
+      if (gen !== roundGen) return finish(new DOMException("aborted","AbortError"));
+      if (left <= 0) return finish();
+      const line = `人有点多，刘看山喘口气，${left} 秒后自动再试`;
+      $("waitbar").hidden = false;
+      $("waitbar").classList.add("wrap");
+      $("waitbar").textContent = line;
+      if (!$("oathSkip").disabled) $("oathSay").textContent = line;
+      left -= 1;
+      tickTimer = setTimeout(tick, 1000);
+    };
+    tick();
+  });
 }
 function showOath(title){
   const c = choiceOf(title);
@@ -549,6 +656,15 @@ function showOath(title){
     $("betChoices").innerHTML = `<input id="betInput" maxlength="40" placeholder="你猜哪类观点的人最多">`;
     $("oathInput").oninput = ()=>{ oathState.stance = $("oathInput").value.trim(); };
     $("betInput").oninput = ()=>{ oathState.bet = $("betInput").value.trim(); };
+    const noteBet = ()=>{
+      oathState.bet = $("betInput").value.trim();
+      if (!oathState.bet || $("betInput").disabled) return;
+      $("betInput").disabled = true;
+      markNoted(null);
+      enterIfReady();
+    };
+    $("betInput").addEventListener("change", noteBet);
+    $("betInput").addEventListener("keydown", (e)=>{ if (e.key === "Enter") noteBet(); });
   } else {
     const stance = [[c.yes,"正",c.yes],[c.no,"反",c.no],["说不清","", "没表态"]];
     $("oathChoices").innerHTML = stance.map(([lab,side,saved])=>`<button type="button" data-side="${side}" data-lab="${esc(saved)}">${esc(lab)}</button>`).join("");
@@ -564,8 +680,16 @@ function showOath(title){
       b.classList.add("on");
       oathState.side = b.dataset.side;
       oathState.bet = b.dataset.lab;
+      $("betChoices").querySelectorAll("button").forEach(x=>{ if (x!==b) x.disabled = true; });
+      markNoted(b);
+      enterIfReady();
     });
   }
+  $("oathSkip").disabled = false;
+  $("oathSkip").textContent = "先不表态";
+  $("oathNoted").hidden = true;
+  $("retrySplit").hidden = true;
+  setStep("fetch");
   go("oath");
 }
 function revealBet(){
@@ -582,6 +706,9 @@ function revealBet(){
   return line;
 }
 function showFirstSect(split){
+  if (roundShown || !split || !split.topic || !split.preset) return;
+  roundShown = true;
+  setStep("show");
   const topic = split.topic;
   topic.openingStance = oathState.stance || "没表态";
   TOPICS.push({ topic, preset: split.preset });
@@ -595,8 +722,10 @@ function showFirstSect(split){
   const total = topic.stats["回答总数（本次分析）"];
   const n = topic.sects.length;
   $("waitbar").hidden = false;
+  $("waitbar").classList.remove("wrap");
   $("waitbar").textContent = topic.oneSided ? `翻了 ${total} 条，几乎一边倒` : `翻了 ${total} 条，分出 ${n} 派`;
   window.__firstSeconds = Number(sec.toFixed(1));
+  window.__fromCache = !!(split.cached || split.fromClient);
 }
 function patchTitles(list){
   let changed = false;
@@ -629,30 +758,115 @@ async function polishLater(gen, fetched, split){
     patchTitles(polished.titles);
   }catch(e){}
 }
+async function fetchWithRetry(gen, title, url, signal){
+  let autos = 0;
+  while (gen === roundGen) {
+    setStep("fetch");
+    $("waitbar").hidden = false;
+    $("waitbar").classList.remove("wrap");
+    $("waitbar").textContent = "刘看山正在翻这道题的回答…";
+    const fetched = await postLive({ phase:"fetch", questionUrl:url, title }, signal);
+    if (gen !== roundGen) return null;
+    if (fetched.ok && fetched.cached && fetched.topic) return fetched;
+    if (fetched.ok) return fetched;
+    if (!fetched.retry || autos >= 2) {
+      if (fetched.retry) showManualRetry({ kind:"fetch", gen, title, url });
+      else failRound(fetched.message);
+      return null;
+    }
+    autos += 1;
+    await waitSec(10, signal, gen);
+  }
+  return null;
+}
+async function runSplit(gen, title, fetched, url, signal){
+  let autos = 0;
+  const drill = drillOn();
+  while (gen === roundGen) {
+    setStep("split");
+    $("waitbar").hidden = false;
+    $("waitbar").classList.remove("wrap");
+    $("waitbar").textContent = `已翻完 ${fetched.total || (fetched.items && fetched.items.length) || ""} 条回答，正在分门派…`;
+    if (!$("oathSkip").disabled) $("oathSay").textContent = `已翻完 ${fetched.total || ""} 条回答。开打之前，你先站个边？`;
+    const split = await postLive({
+      phase:"split", title, items: fetched.items, sig: fetched.sig, questionUrl: url,
+      drill: drill ? "limit" : undefined
+    }, signal);
+    if (gen !== roundGen) return;
+    if (split.ok && split.topic) {
+      writeClientCache(url, split, fetched.items, fetched.sig);
+      livePack = { title, items: fetched.items, sig: fetched.sig, url };
+      roundReady = split;
+      showFirstSect(split);
+      polishLater(gen, fetched, split);
+      return;
+    }
+    if (!split.retry || autos >= 2) {
+      if (split.retry) showManualRetry({ kind:"split", gen, title, fetched, url });
+      else failRound(split.message);
+      return;
+    }
+    autos += 1;
+    await waitSec(10, signal, gen);
+  }
+}
+async function playFetched(gen, title, url, fetched, signal){
+  if (fetched.cached && fetched.topic) {
+    writeClientCache(url, fetched, fetched.items, fetched.sig);
+    livePack = { title, items: fetched.items, sig: fetched.sig, url };
+    roundReady = fetched;
+    showFirstSect(fetched);
+    return;
+  }
+  await runSplit(gen, title, fetched, url, signal);
+}
 async function startRound(title, url){
   const gen = ++roundGen;
   if (liveAbort) liveAbort.abort();
+  stopTick();
   liveAbort = new AbortController();
   const signal = liveAbort.signal;
+  roundReady = null;
+  roundShown = false;
+  retryLeft = null;
   oathState = { stance:"", side:"", bet:"", t0: performance.now() };
+  const client = !drillOn() && readClientCache(url);
+  if (client) {
+    livePack = { title, items: client.items, sig: client.sig, url };
+    client.split.fromClient = true;
+    $("qline").textContent = "今日论题：" + title;
+    remember("play");
+    roundReady = client.split;
+    showFirstSect(client.split);
+    return;
+  }
   showOath(title);
   remember("play");
-  $("waitbar").hidden = false;
-  $("waitbar").textContent = "刘看山正在翻这道题的回答…";
+  $("retrySplit").hidden = true;
   try{
-    const fetched = await postLive({ phase:"fetch", questionUrl:url, title }, signal);
-    if (gen !== roundGen) return;
-    if (!fetched.ok){ failRound(fetched.message); return; }
-    livePack = { title, items: fetched.items, sig: fetched.sig };
-    $("waitbar").textContent = `已翻完 ${fetched.total} 条回答，正在看大家站哪边…`;
-    $("oathSay").textContent = `已翻完 ${fetched.total} 条回答。开打之前，你先站个边？`;
-    const split = await postLive({ phase:"split", title, items: fetched.items, sig: fetched.sig }, signal);
-    if (gen !== roundGen) return;
-    if (!split.ok){ failRound(split.message); return; }
-    showFirstSect(split);
-    polishLater(gen, fetched, split);
+    const fetched = await fetchWithRetry(gen, title, url, signal);
+    if (!fetched || gen !== roundGen) return;
+    await playFetched(gen, title, url, fetched, signal);
   }catch(e){
     if (e.name === "AbortError" || gen !== roundGen) return;
+    failRound("这一局没连上。请回到首页再试一次。");
+  }
+}
+async function continueRetry(){
+  const job = retryLeft;
+  if (!job || job.gen !== roundGen) return;
+  $("retrySplit").hidden = true;
+  retryLeft = null;
+  const signal = liveAbort.signal;
+  try{
+    if (job.kind === "split") await runSplit(job.gen, job.title, job.fetched, job.url, signal);
+    else {
+      const fetched = await fetchWithRetry(job.gen, job.title, job.url, signal);
+      if (!fetched || job.gen !== roundGen) return;
+      await playFetched(job.gen, job.title, job.url, fetched, signal);
+    }
+  }catch(e){
+    if (e.name === "AbortError" || job.gen !== roundGen) return;
     failRound("这一局没连上。请回到首页再试一次。");
   }
 }
@@ -665,7 +879,7 @@ async function findQuestions(){
     const res = await fetch("/api/questions?q=" + encodeURIComponent(q));
     const data = await res.json();
     if (!data.ok || !data.questions || !data.questions.length){
-      $("liveMsg").textContent = data.message || "没找到相关问题。";
+      $("liveMsg").textContent = zhMsg(data.message, "没找到相关问题。");
       return;
     }
     $("liveMsg").innerHTML = `<div>找到 ${data.questions.length} 个相关问题，点一个开打。</div>` + data.questions.map((it,i)=>`<button class="qpick" type="button" data-i="${i}"><span>${esc(it.title)}</span></button>`).join("");
@@ -687,7 +901,7 @@ async function loadHot(){
     const res = await fetch("/api/hot");
     const data = await res.json();
     if (!data.ok || !data.items || !data.items.length){
-      box.textContent = data.message || "热榜暂时没取到，你可以在下面自己出题。";
+      box.textContent = zhMsg(data.message, "热榜暂时没取到，你可以在下面自己出题。");
       return;
     }
     box.innerHTML = data.items.map((it,i)=>`<button type="button" data-i="${i}"><span>${esc(it.title)}</span></button>`).join("");
@@ -695,14 +909,31 @@ async function loadHot(){
       const it = data.items[+b.dataset.i];
       startRound(it.title, it.url);
     });
+    schedulePreheat(data.items);
   }catch(e){
     box.textContent = "热榜暂时没取到，你可以在下面自己出题。";
   }
 }
+function schedulePreheat(items){
+  if (drillOn()) return;
+  clearTimeout(preheatTimer);
+  const questions = (items || []).slice(0, 2).map((it)=>({ title: it.title, url: it.url })).filter((it)=>it.title && it.url);
+  if (!questions.length) return;
+  preheatTimer = setTimeout(()=>{
+    fetch("/api/live", {
+      method:"POST",
+      headers:{"content-type":"application/json"},
+      body: JSON.stringify({ phase:"preheat", questions })
+    }).catch(()=>{});
+  }, 12000);
+}
 $("oathSkip").onclick = ()=>{
+  if ($("oathSkip").disabled) return;
   if (!oathState.stance) oathState.stance = "没表态";
-  toast("开局先记下：没表态");
+  markNoted($("oathSkip"));
+  enterIfReady();
 };
+$("retrySplit").onclick = ()=>{ continueRetry(); };
 loadHot();
 
 /* ======================= ② 开场 ======================= */

@@ -1,6 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 let SECRET = process.env.ZHIHU_ACCESS_SECRET || "";
+const reqStore = new AsyncLocalStorage();
+const splitCache = new Map();
+const inflight = new Map();
+const CACHE_MS = 30 * 60 * 1000;
+const gate = { active: 0, hiActive: 0, hi: [], lo: [] };
 
 function loadSecret() {
   const secret = SECRET || process.env.ZHIHU_ACCESS_SECRET || "";
@@ -23,22 +29,84 @@ function json(obj, status = 200) {
   });
 }
 
-async function zhihuGet(path, retried) {
-  const res = await fetch("https://developer.zhihu.com" + path, {
-    headers: headers(),
-    signal: AbortSignal.timeout(20000),
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function storeOf() {
+  return reqStore.getStore() || { budgetUntil: Date.now() + 90000, drill: false, low: false };
+}
+
+function timeLeft() {
+  return storeOf().budgetUntil - Date.now();
+}
+
+function busyError() {
+  const err = new Error("人有点多，刘看山喘口气");
+  err.retry = true;
+  return err;
+}
+
+function zhError(message) {
+  const text = String(message || "");
+  if (!text || /[A-Za-z]/.test(text)) return "这一步没做成，请再试一次";
+  return text;
+}
+
+function pump() {
+  while (gate.active < 2 && gate.hi.length) startJob(gate.hi, true);
+  if (gate.hiActive === 0 && gate.hi.length === 0 && gate.active === 0 && gate.lo.length) startJob(gate.lo, false);
+}
+
+function startJob(queue, hi) {
+  const job = queue.shift();
+  gate.active += 1;
+  if (hi) gate.hiActive += 1;
+  Promise.resolve()
+    .then(job)
+    .finally(() => {
+      gate.active -= 1;
+      if (hi) gate.hiActive -= 1;
+      pump();
+    });
+}
+
+function withSlot(work, low) {
+  return new Promise((resolve, reject) => {
+    const job = () => {
+      try {
+        return Promise.resolve(work()).then(resolve, reject);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    (low ? gate.lo : gate.hi).push(job);
+    pump();
   });
-  const data = await res.json();
-  if (data.Code === 30001 && !retried) {
-    await new Promise((r) => setTimeout(r, 6000));
-    return zhihuGet(path, true);
+}
+
+async function zhihuGet(path) {
+  const waits = [4000, 8000];
+  let last = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      const wait = waits[attempt - 1];
+      if (timeLeft() < wait + 5000) break;
+      await sleep(wait);
+    }
+    if (timeLeft() < 5000) break;
+    const timeout = Math.min(20000, Math.max(3000, timeLeft() - 1000));
+    const res = await fetch("https://developer.zhihu.com" + path, {
+      headers: headers(),
+      signal: AbortSignal.timeout(timeout),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.Code === 0) return data;
+    last = data;
+    if (!rateLimited(data, data.Message || data.message)) break;
   }
-  if (data.Code !== 0) {
-    const err = new Error(data.Message || "知乎接口没有成功");
-    err.code = data.Code;
-    throw err;
-  }
-  return data;
+  if (rateLimited(last, last && (last.Message || last.message))) throw busyError();
+  throw new Error("知乎这会儿没取到内容");
 }
 
 function cleanQuestionUrl(raw) {
@@ -69,30 +137,47 @@ function rateLimited(data, last) {
 }
 
 async function askModel(content) {
-  let last = "直答没有返回内容";
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch("https://developer.zhihu.com/v1/chat/completions", {
-      method: "POST",
-      headers: headers(),
-      body: JSON.stringify({
-        model: "zhida-fast-1p5",
-        stream: false,
-        messages: [{ role: "user", content }],
-      }),
-      signal: AbortSignal.timeout(32000),
-    });
-    const data = await res.json();
-    const msg = data.choices && data.choices[0] && data.choices[0].message;
-    const text = (msg && (msg.content || msg.reasoning_content)) || "";
-    if (text && !text.startsWith("我叫知乎直答")) return text;
-    last = data.Message || data.error?.message || data.message || (text ? "直答没有按要求作答" : "直答没有返回内容");
-    if (attempt < 2 && rateLimited(data, last)) {
-      await new Promise((r) => setTimeout(r, 6000));
-      continue;
+  const store = storeOf();
+  const low = !!store.low;
+  return withSlot(async () => {
+    if (store.drill) throw busyError();
+    const waits = low ? [4000] : [4000, 8000, 12000];
+    const attempts = low ? 2 : 4;
+    let limited = false;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      if (attempt > 0) {
+        const wait = waits[attempt - 1];
+        if (timeLeft() < wait + 8000) break;
+        await sleep(wait);
+      }
+      if (timeLeft() < 8000) break;
+      const timeout = Math.min(18000, Math.max(4000, timeLeft() - 2000));
+      try {
+        const res = await fetch("https://developer.zhihu.com/v1/chat/completions", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({
+            model: "zhida-fast-1p5",
+            stream: false,
+            messages: [{ role: "user", content }],
+          }),
+          signal: AbortSignal.timeout(timeout),
+        });
+        const data = await res.json().catch(() => ({}));
+        const msg = data.choices && data.choices[0] && data.choices[0].message;
+        const text = (msg && (msg.content || msg.reasoning_content)) || "";
+        if (text && !text.startsWith("我叫知乎直答")) return text;
+        const raw = data.Message || (data.error && data.error.message) || data.message || "";
+        limited = rateLimited(data, raw) || res.status === 429;
+        if (!limited) break;
+      } catch (err) {
+        limited = true;
+        if (timeLeft() < 8000) break;
+      }
     }
-    break;
-  }
-  throw new Error(last);
+    if (limited) throw busyError();
+    throw new Error("直答这会儿没答上来");
+  }, low);
 }
 
 function parseJson(text) {
@@ -103,7 +188,11 @@ function parseJson(text) {
   try {
     return JSON.parse(slice);
   } catch {
-    return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
+    try {
+      return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
+    } catch {
+      throw new Error("直答没有返回能用的结果");
+    }
   }
 }
 
@@ -163,7 +252,8 @@ function readItems(raw) {
 async function askJson(prompt) {
   try {
     return parseJson(await askModel(prompt));
-  } catch {
+  } catch (err) {
+    if (err && err.retry) throw err;
     return parseJson(await askModel(prompt + "\n只输出 JSON，不要解释。"));
   }
 }
@@ -639,6 +729,94 @@ async function polishTitles(items, quotes) {
     .filter(Boolean);
 }
 
+function questionUrlFromItems(items) {
+  const raw = items && items[0] && items[0].url;
+  const m = String(raw || "").match(/zhihu\.com\/question\/(\d+)/);
+  return m ? `https://www.zhihu.com/question/${m[1]}` : "";
+}
+
+function cacheGet(url) {
+  if (!url) return null;
+  const hit = splitCache.get(url);
+  if (!hit) return null;
+  if (Date.now() - hit.at > CACHE_MS) {
+    splitCache.delete(url);
+    return null;
+  }
+  return hit;
+}
+
+function cacheSet(url, payload, items) {
+  if (!url || !payload || !payload.ok || !items || !items.length) return;
+  splitCache.set(url, { at: Date.now(), payload, items });
+}
+
+function cachedBody(hit, t0) {
+  return {
+    ...hit.payload,
+    ok: true,
+    items: hit.items,
+    sig: signItems(hit.items),
+    total: hit.items.length,
+    cached: true,
+    seconds: (Date.now() - t0) / 1000,
+  };
+}
+
+async function splitCached(questionUrl, title, items) {
+  const hit = cacheGet(questionUrl);
+  if (hit) return cachedBody(hit, Date.now());
+  if (questionUrl && inflight.has(questionUrl)) {
+    const built = await inflight.get(questionUrl);
+    if (built && built.ok) {
+      const again = cacheGet(questionUrl);
+      if (again) return cachedBody(again, Date.now());
+    }
+    if (built && built.ok === false) return built;
+  }
+  const run = buildRound(title, items)
+    .then((built) => {
+      if (built && built.ok) cacheSet(questionUrl, built, items);
+      return built;
+    })
+    .finally(() => {
+      if (questionUrl) inflight.delete(questionUrl);
+    });
+  if (questionUrl) inflight.set(questionUrl, run);
+  return run;
+}
+
+async function preheat(questions) {
+  const list = (Array.isArray(questions) ? questions : []).slice(0, 2);
+  let warmed = 0;
+  let skipped = 0;
+  for (const q of list) {
+    const questionUrl = cleanQuestionUrl(q && q.url);
+    const title = String((q && q.title) || "").trim();
+    if (!questionUrl || !title || title.length > 80) continue;
+    if (cacheGet(questionUrl) || inflight.has(questionUrl)) {
+      skipped += 1;
+      continue;
+    }
+    if (timeLeft() < 25000) break;
+    const run = (async () => {
+      const items = await fetchAnswers(questionUrl);
+      if (!items.length) return { ok: false, message: "这道题没有拉到够长的回答，换一道吧。", total: 0 };
+      const built = await buildRound(title, items);
+      if (built && built.ok) cacheSet(questionUrl, built, items);
+      return built;
+    })().finally(() => inflight.delete(questionUrl));
+    inflight.set(questionUrl, run);
+    try {
+      const built = await run;
+      if (built && built.ok) warmed += 1;
+    } catch (err) {
+      if (err && err.retry) break;
+    }
+  }
+  return { ok: true, warmed, skipped };
+}
+
 export default async function onRequest(context) {
   const req = context.request;
   const url = new URL(req.url);
@@ -649,35 +827,59 @@ export default async function onRequest(context) {
     SECRET = (context.env && context.env.ZHIHU_ACCESS_SECRET) || process.env.ZHIHU_ACCESS_SECRET || SECRET;
     const body = await req.json().catch(() => ({}));
     const phase = String(body.phase || "");
-    const title = String(body.title || "").trim();
-    if (!title || title.length > 80) return json({ ok: false, message: "请先选定一道 80 字以内的问题" }, 400);
-    if (phase === "fetch") {
-      const questionUrl = cleanQuestionUrl(body.questionUrl);
-      if (!questionUrl) return json({ ok: false, message: "这道题的链接不对，换一条。" }, 400);
-      const items = await fetchAnswers(questionUrl);
-      if (!items.length) return json({ ok: false, message: "这道题没有拉到够长的回答，换一道吧。", total: 0 });
-      return json({ ok: true, total: items.length, items, sig: signItems(items), seconds: (Date.now() - t0) / 1000 });
-    }
-    const items = readItems(body.items);
-    if (!items || !sigOk(items, body.sig)) return json({ ok: false, message: "这一局的回答对不上，请回到首页重开一局。" }, 400);
-    if (phase === "polish") {
-      const titles = await polishTitles(items, body.quotes);
-      return json({ ok: true, titles, seconds: (Date.now() - t0) / 1000 });
-    }
-    if (phase === "duel") {
-      try {
-        const result = await judgeHit(title, body.attack, body.counter);
-        return json({ ok: true, judged: true, hit: result.hit, reason: result.reason, seconds: (Date.now() - t0) / 1000 });
-      } catch (err) {
-        console.error("duel", err && err.message);
-        return json({ ok: true, judged: false, hit: null, reason: "这回合没判出来", seconds: (Date.now() - t0) / 1000 });
+    const store = {
+      budgetUntil: t0 + 100000,
+      drill: phase !== "preheat" && body.drill === "limit",
+      low: phase === "preheat",
+    };
+    return await reqStore.run(store, async () => {
+      if (phase === "preheat") {
+        const result = await preheat(body.questions);
+        result.seconds = (Date.now() - t0) / 1000;
+        return json(result);
       }
-    }
-    if (phase !== "split") return json({ ok: false, message: "没有这一步" }, 400);
-    const built = await buildRound(title, items);
-    built.seconds = (Date.now() - t0) / 1000;
-    return json(built, 200);
+      const title = String(body.title || "").trim();
+      if (!title || title.length > 80) return json({ ok: false, message: "请先选定一道 80 字以内的问题" }, 400);
+      if (phase === "fetch") {
+        const questionUrl = cleanQuestionUrl(body.questionUrl);
+        if (!questionUrl) return json({ ok: false, message: "这道题的链接不对，换一条。" }, 400);
+        const hit = cacheGet(questionUrl);
+        if (hit) return json(cachedBody(hit, t0));
+        if (inflight.has(questionUrl)) {
+          try { await inflight.get(questionUrl); } catch { /* 别人那次没分成，下面自己再拉 */ }
+          const warmed = cacheGet(questionUrl);
+          if (warmed) return json(cachedBody(warmed, t0));
+        }
+        const items = await fetchAnswers(questionUrl);
+        if (!items.length) return json({ ok: false, message: "这道题没有拉到够长的回答，换一道吧。", total: 0 });
+        return json({ ok: true, total: items.length, items, sig: signItems(items), questionUrl, seconds: (Date.now() - t0) / 1000 });
+      }
+      const items = readItems(body.items);
+      if (!items || !sigOk(items, body.sig)) return json({ ok: false, message: "这一局的回答对不上，请回到首页重开一局。" }, 400);
+      if (phase === "polish") {
+        const titles = await polishTitles(items, body.quotes);
+        return json({ ok: true, titles, seconds: (Date.now() - t0) / 1000 });
+      }
+      if (phase === "duel") {
+        try {
+          const result = await judgeHit(title, body.attack, body.counter);
+          return json({ ok: true, judged: true, hit: result.hit, reason: result.reason, seconds: (Date.now() - t0) / 1000 });
+        } catch (err) {
+          console.error("duel", err && err.message);
+          return json({ ok: true, judged: false, hit: null, reason: "这回合没判出来", seconds: (Date.now() - t0) / 1000 });
+        }
+      }
+      if (phase !== "split") return json({ ok: false, message: "没有这一步" }, 400);
+      if (store.drill) return json({ ok: false, retry: true, message: "人有点多，刘看山喘口气" });
+      const questionUrl = cleanQuestionUrl(body.questionUrl) || questionUrlFromItems(items);
+      const built = await splitCached(questionUrl, title, items);
+      return json({ ...built, seconds: (Date.now() - t0) / 1000 });
+    });
   } catch (err) {
-    return json({ ok: false, message: err.message || "服务出错了" }, 500);
+    const retry = !!(err && err.retry);
+    return json(
+      { ok: false, retry, message: retry ? "人有点多，刘看山喘口气" : zhError(err && err.message) },
+      retry ? 200 : 500
+    );
   }
 }
