@@ -1,0 +1,6 @@
+.env
+node_modules/
+*.bak
+*.bak.*
+_测试/
+提交核对表.md

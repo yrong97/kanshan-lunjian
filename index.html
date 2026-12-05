@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="fonts/songti_v1.css">
+<title>看山论剑｜一个问题，几大门派，谁最强你说了算</title>
+<style>
+/* 看山论剑 原型 v1（12.02）：视觉沿用样张 v3 古画定稿；一整局 = 选题 → 开场 → 四派亮招 → 当裁判 → 出战（可选）→ 论点卡 */
+:root{
+  --ink:#1c2a27; --ink2:#4a5d57; --ink3:#7d8c86; --line:rgba(30,80,70,.18);
+  --card:rgba(250,252,248,.93); --red:#b03a2a; --blue:#2f6f8c; --green:#5f9f80;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{font-family:"SongD","Songti SC","STSong",serif;color:var(--ink);background:#e8efe9;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit;color:inherit}
+
+/* ---------- 底：千里江山 ---------- */
+.land{position:fixed;inset:0;z-index:0;pointer-events:none;background:url("素材/千里江山_底图.jpg") 18% 100%/cover no-repeat}
+.land:after{content:"";position:absolute;inset:0;transition:background .6s;background:
+  linear-gradient(90deg,rgba(236,243,238,0) 0%,rgba(236,243,238,.08) 30%,rgba(240,246,242,.8) 45%,rgba(242,247,243,.92) 62%,rgba(242,247,243,.9) 100%),
+  linear-gradient(180deg,rgba(238,244,240,.7) 0%,rgba(238,244,240,0) 22%)}
+body:not([data-view=sect]) .land:after{background:linear-gradient(180deg,rgba(242,247,243,.94) 0%,rgba(242,247,243,.88) 52%,rgba(242,247,243,.45) 100%)}
+.paper{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.3;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9 .06' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .2  0 0 0 0 .3  0 0 0 0 .28  0 0 0 .18 0'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>")}
+.mist{position:fixed;z-index:1;pointer-events:none;height:180px;width:140%;left:-20%;border-radius:50%;filter:blur(30px);background:radial-gradient(ellipse at center,rgba(236,243,238,.7),transparent 70%);animation:drift 40s linear infinite alternate}
+.mist.m1{top:46%}.mist.m2{top:68%;animation-duration:56s;animation-direction:alternate-reverse}
+@keyframes drift{from{transform:translateX(-8%)}to{transform:translateX(8%)}}
+@keyframes up{from{opacity:0;transform:translateY(12px)}}
+
+/* ---------- 顶栏 ---------- */
+.top{position:relative;z-index:5;display:flex;align-items:center;gap:24px;padding:18px 44px 0}
+.logo{font-weight:900;font-size:26px;letter-spacing:6px;color:var(--ink);cursor:pointer;background:none;border:none}
+.q{flex:1;font-size:16px;font-weight:600;color:var(--ink2);letter-spacing:1px}
+body[data-view=home] .q{visibility:hidden}
+.snd{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;border:1px solid var(--line);color:var(--ink2);background:rgba(248,251,247,.75);border-radius:30px;padding:6px 14px;cursor:pointer}
+.snd svg{width:16px;height:16px}
+.gloss{display:block;margin-top:6px;font-size:12px;line-height:1.5;color:var(--ink3);font-weight:400;font-style:normal}
+
+.view{display:none;position:relative;z-index:3}
+body[data-view=home] #v-home, body[data-view=open] #v-open, body[data-view=sect] #v-sect,
+body[data-view=judge] #v-judge, body[data-view=duel] #v-duel, body[data-view=card] #v-card{display:block}
+.sheet{max-width:1120px;margin:0 auto;padding:28px 44px 60px}
+
+/* 刘看山（知乎官方挥手 30 帧） */
+.lks{--w:104px;--h:128px;width:var(--w);height:var(--h);flex:none;background:url("素材/刘看山/liukanshan_wave_30f.png") 0 0/calc(var(--w)*30) var(--h) no-repeat;
+  filter:drop-shadow(0 0 0 #fff) drop-shadow(0 4px 6px rgba(20,50,45,.22));animation:wave 2.6s steps(30) .6s infinite}
+@keyframes wave{to{background-position:calc(var(--w)*-30) 0}}
+.bubble{position:relative;background:rgba(252,253,250,.95);border:1px solid var(--line);border-radius:14px 14px 14px 3px;padding:8px 14px;font-size:15px;font-weight:600;line-height:1.55;box-shadow:0 6px 16px rgba(20,50,45,.1)}
+.bubble em{font-style:normal;color:var(--red)}
+.host{display:flex;align-items:flex-end;gap:12px}
+.host .bubble{margin-bottom:56px;max-width:640px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:19px;letter-spacing:4px;color:#fff6e6;background:var(--red);border:none;padding:11px 28px;border-radius:4px;cursor:pointer;box-shadow:0 6px 18px rgba(176,58,42,.25)}
+.btn.ghost{background:rgba(250,252,248,.9);color:var(--ink);border:1px solid var(--line);box-shadow:none;letter-spacing:2px;font-size:17px}
+.btn[disabled]{opacity:.35;cursor:not-allowed;box-shadow:none}
+.actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:24px}
+.seal{flex:none;font-weight:600;color:#fff6e6;background:var(--red);padding:7px 5px;writing-mode:vertical-rl;letter-spacing:3px;font-size:15px;border-radius:3px;transform:rotate(-4deg);box-shadow:inset 0 0 0 2px rgba(255,240,220,.35)}
+.minor{display:inline-block;font-size:.62em;font-weight:700;letter-spacing:2px;color:var(--red);border:1.5px solid var(--red);border-radius:3px;padding:0 6px;margin-right:8px;vertical-align:.2em}
+.src{display:inline-block;font-family:-apple-system,"PingFang SC",sans-serif;font-size:12.5px;color:var(--ink3);margin-top:8px;text-decoration:none}
+.src:hover{color:var(--blue)}
+.src b{font-weight:500;border-bottom:1px solid rgba(125,140,134,.45)}
+.ty{font-family:-apple-system,"PingFang SC",sans-serif;font-size:11.5px;color:var(--ink3);border:1px solid var(--line);border-radius:3px;padding:0 5px;margin-left:8px;vertical-align:.25em;font-weight:500;letter-spacing:0}
+.h-sec{font-weight:900;font-size:44px;letter-spacing:6px;line-height:1.2}
+.sub{font-size:17px;font-weight:600;color:var(--ink2);margin-top:8px;line-height:1.6}
+
+/* ---------- 首页 / 选题 ---------- */
+.home-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:22px 0 30px;animation:up .6s both}
+.home-hero h1{font-weight:900;font-size:88px;letter-spacing:14px;line-height:1.05}
+.home-hero .slogan{font-size:24px;font-weight:600;margin-top:14px;color:var(--ink)}
+.home-hero .slogan em{font-style:normal;color:var(--red)}
+.home-hero .host .bubble{margin-bottom:70px;max-width:260px}
+.topics{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:18px;animation:up .6s .2s both}
+.topic{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:22px 24px;box-shadow:0 10px 28px rgba(30,50,40,.08);position:relative}
+.topic.main{border-left:6px solid var(--red)}
+.topic .tag{position:absolute;left:18px;top:-13px;font-size:14px;font-weight:800;letter-spacing:3px;color:#fff;background:var(--red);padding:2px 12px;border-radius:2px;transform:rotate(-2deg)}
+.topic h3{font-weight:900;font-size:30px;line-height:1.3;margin:8px 0 10px;letter-spacing:1px}
+.topic .meta{font-size:14.5px;color:var(--ink2);font-weight:600;line-height:1.7}
+.topic .faces{display:flex;align-items:flex-end;gap:4px;margin:14px 0 4px}
+.topic .faces img{height:64px}
+.topic .btn{margin-top:14px}
+.topic.soon{border:1.5px dashed rgba(30,80,70,.28);background:rgba(250,252,248,.6);box-shadow:none;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-height:220px;color:var(--ink3)}
+.topic.soon .tag{background:var(--ink3)}
+.topic.soon h3{color:var(--ink3);font-size:26px}
+.live-box{position:relative;margin:6px 0 26px;padding:22px 22px 16px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--red);border-radius:4px;box-shadow:0 10px 28px rgba(30,50,40,.08)}
+.live-box .tag{position:absolute;left:18px;top:-13px;font-size:14px;font-weight:800;letter-spacing:3px;color:#fff;background:var(--red);padding:2px 12px;border-radius:2px;transform:rotate(-2deg)}
+.live-box p{margin:8px 0 12px;color:var(--ink2);font-weight:600;line-height:1.65;font-size:15px}
+.live-box .row{display:flex;gap:10px;align-items:center}
+.live-box input{flex:1;font:inherit;font-size:18px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
+.live-box .msg{margin-top:10px;color:var(--ink2);font-size:14px;font-weight:600;line-height:1.6}
+.live-box .raw{margin:8px 0 0;padding:0;list-style:none}
+.live-box .raw li{margin:8px 0;line-height:1.55}
+
+/* ---------- 开场 ---------- */
+.lineup{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:26px 0 8px}
+.lu{text-align:center;animation:up .6s both}
+.lu img{height:230px;max-width:100%;object-fit:contain;filter:drop-shadow(0 8px 12px rgba(20,50,45,.16))}
+.lu b{display:block;font-size:22px;font-weight:900;letter-spacing:2px;margin-top:4px}
+.lu small{display:block;font-size:14px;color:var(--ink2);font-weight:600;margin-top:2px}
+.note{font-family:-apple-system,"PingFang SC",sans-serif;font-size:12px;color:var(--ink3);line-height:1.6;margin-top:14px}
+
+/* ---------- 门派亮招（样张 v3 版式） ---------- */
+.stage{display:grid;grid-template-columns:minmax(380px,42%) 1fr;gap:16px;padding:0 56px 0 24px;min-height:calc(100vh - 150px)}
+.hero{position:relative;display:flex;align-items:flex-end;justify-content:flex-end;padding-right:4%}
+.fig{height:min(680px,calc(100vh - 170px));width:auto;max-width:92%;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(20,50,45,.18));animation:inkIn 1.3s cubic-bezier(.2,.7,.2,1) both;transform-origin:50% 100%}
+@keyframes inkIn{0%{opacity:0;filter:blur(14px);transform:translateY(24px) scale(.97)}60%{opacity:1}100%{opacity:1;transform:none}}
+.teller{position:absolute;left:2%;bottom:14px;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:6px;animation:up .7s 1.3s both}
+.teller .bubble{margin-left:22px;max-width:210px}
+.panel{position:relative;padding:34px 0 24px;max-width:700px;align-self:center}
+.name{display:flex;align-items:center;gap:18px;animation:up .6s .3s both}
+.name h1{font-weight:900;font-size:86px;line-height:1.05;letter-spacing:6px;color:var(--ink)}
+.name .seal{animation:stamp .5s 1s cubic-bezier(.2,.8,.2,1.5) both}
+@keyframes stamp{from{opacity:0;transform:scale(2.2) rotate(-14deg)}to{opacity:1;transform:rotate(-4deg)}}
+.claim{font-size:23px;font-weight:600;line-height:1.55;margin:12px 0 26px;color:var(--ink);animation:up .6s .45s both}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:28px;animation:up .6s .6s both}
+.stat .num{font-weight:900;font-size:64px;line-height:1;font-variant-numeric:lining-nums;letter-spacing:1px}
+.stat .num small{font-size:.5em;font-weight:800;margin-left:2px}
+.stat.a .num{color:var(--blue)} .stat.b .num{color:var(--red)}
+.stat .lb{font-size:15px;font-weight:600;color:var(--ink2);margin-top:6px}
+.stat .tr{height:6px;border-radius:6px;background:rgba(30,80,70,.1);overflow:hidden;margin-top:8px;position:relative}
+.stat .fl{position:absolute;left:0;top:0;bottom:0;border-radius:6px;animation:grow 1.3s .8s cubic-bezier(.2,.8,.2,1) both}
+.stat.a .fl{background:var(--blue)} .stat.b .fl{background:var(--red)}
+@keyframes grow{from{width:0!important}}
+.leader{font-size:13.5px;font-weight:500;color:var(--ink3);margin:14px 0 22px;animation:up .6s .7s both}
+.leader a{text-decoration:none;border-bottom:1px solid rgba(125,140,134,.5)}
+.killer{position:relative;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--red);padding:20px 26px 16px;border-radius:3px;box-shadow:0 10px 28px rgba(30,50,40,.10);animation:unroll .8s 1s both cubic-bezier(.3,.7,.2,1)}
+@keyframes unroll{from{clip-path:inset(0 50% 0 50%);opacity:.2}to{clip-path:inset(-40px -20px -20px -20px);opacity:1}}
+.killer .tag{position:absolute;left:20px;top:-14px;font-size:15px;font-weight:800;letter-spacing:3px;color:#fff;background:var(--red);padding:3px 12px;border-radius:2px;transform:rotate(-2deg)}
+.killer h2{font-weight:900;font-size:38px;letter-spacing:2px;line-height:1.2;margin:6px 0 8px}
+.killer p{font-size:18px;font-weight:500;line-height:1.7}
+.more{margin-top:12px;animation:up .6s 1.3s both}
+.more summary{list-style:none;cursor:pointer;font-size:14.5px;font-weight:600;color:var(--ink2);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.more summary::-webkit-details-marker{display:none}
+.more summary i{font-style:normal;font-size:12px;border:1px solid var(--line);border-radius:20px;padding:1px 9px;color:var(--ink3)}
+.more[open] summary i{display:none}
+.minis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.minis.one{grid-template-columns:1fr}
+.mini{background:rgba(250,252,248,.85);border:1px solid var(--line);padding:10px 14px;border-radius:3px}
+.mini h4{font-weight:800;font-size:17px}
+.mini p{font-size:14px;line-height:1.6;margin-top:3px}
+.mini .src{margin-top:4px}
+.say{display:none;margin-top:14px;font-size:15px;font-weight:600;line-height:1.55;color:var(--ink2)}
+.say em{font-style:normal;color:var(--red)}
+.say b{font-weight:800;color:var(--ink)}
+.roster{position:relative;z-index:4;display:flex;justify-content:center;gap:12px;padding:4px 20px 18px}
+.ro{display:flex;align-items:flex-end;gap:6px;padding:4px 14px 4px 6px;border:1px solid var(--line);border-radius:40px;background:rgba(248,251,247,.88);opacity:.62;font-size:15px;font-weight:700;cursor:pointer;text-align:left;transition:transform .2s,opacity .2s}
+.ro:hover{opacity:.85}
+.ro img{height:48px;width:auto}
+.ro small{display:block;font-size:12px;font-weight:500;color:var(--ink3)}
+.ro.on{opacity:1;border-color:var(--red);box-shadow:0 0 0 3px rgba(176,58,42,.12);transform:translateY(-3px)}
+.ro .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-left:4px;vertical-align:middle}
+.next{position:fixed;right:44px;bottom:20px;z-index:6;font-weight:800;font-size:20px;letter-spacing:5px;color:#fff6e6;background:var(--red);border:none;padding:10px 26px 10px 30px;border-radius:4px;cursor:pointer;box-shadow:0 6px 18px rgba(176,58,42,.28)}
+body:not([data-view=sect]) .next{display:none}
+
+/* ---------- 当裁判 ---------- */
+.judge{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:22px}
+.judge[data-n="3"]{grid-template-columns:repeat(3,1fr);max-width:960px;margin-left:auto;margin-right:auto}
+.jc{position:relative;background:var(--card);border:1.5px solid var(--line);border-radius:4px;padding:14px 16px 16px;cursor:pointer;text-align:left;transition:transform .2s,box-shadow .2s,border-color .2s;display:flex;flex-direction:column}
+.jc:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(30,50,40,.1)}
+.jc.on{border-color:var(--red);box-shadow:0 0 0 4px rgba(176,58,42,.14),0 12px 28px rgba(30,50,40,.12);transform:translateY(-4px)}
+.jc .pic{height:190px;display:flex;justify-content:center;align-items:flex-end}
+.jc .pic img{max-height:100%;max-width:100%}
+.jc h3{font-weight:900;font-size:26px;letter-spacing:2px;margin-top:8px}
+.jc h3 small{display:block;font-size:13px;font-weight:600;color:var(--red);letter-spacing:3px;margin-top:2px}
+.jc p{font-size:14.5px;line-height:1.6;font-weight:500;margin-top:6px;flex:1}
+.jc .nums{display:flex;gap:16px;margin-top:10px;font-size:13px;color:var(--ink2);font-weight:600}
+.jc .nums b{font-size:24px;font-weight:900;margin-right:2px}
+.jc .nums .a b{color:var(--blue)} .jc .nums .b b{color:var(--red)}
+.jc .kz{font-size:13.5px;color:var(--ink2);margin-top:8px;font-weight:600}
+.jc .ck{position:absolute;right:12px;top:12px;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:15px;color:transparent;background:rgba(255,255,255,.7)}
+.jc.on .ck{background:var(--red);border-color:var(--red);color:#fff}
+
+/* ---------- 出战 ---------- */
+.duel-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.round{font-size:15px;font-weight:800;letter-spacing:3px;color:#fff6e6;background:var(--ink);padding:4px 12px;border-radius:2px}
+.duel-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:20px;align-items:start}
+.atk{position:relative;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--blue);padding:22px 24px 16px;border-radius:3px;box-shadow:0 10px 28px rgba(30,50,40,.1);animation:unroll .7s .2s both cubic-bezier(.3,.7,.2,1)}
+.atk .tag{position:absolute;left:18px;top:-14px;font-size:14px;font-weight:800;letter-spacing:2px;color:#fff;background:var(--blue);padding:3px 12px;border-radius:2px;transform:rotate(-2deg)}
+.atk h2{font-weight:900;font-size:28px;line-height:1.3;margin:6px 0 8px}
+.atk p{font-size:16.5px;line-height:1.7;font-weight:500}
+.atk-host{display:flex;align-items:flex-end;gap:10px;margin-top:14px}
+.atk-host .lks{--w:78px;--h:96px}
+.atk-host .bubble{margin-bottom:40px}
+.pick-t{font-size:20px;font-weight:900;letter-spacing:2px;margin-bottom:10px}
+.pick-t small{font-size:13.5px;color:var(--ink3);font-weight:600;letter-spacing:0;margin-left:8px}
+.mv{display:block;width:100%;text-align:left;background:rgba(250,252,248,.88);border:1.5px solid var(--line);border-radius:3px;padding:10px 14px;margin-bottom:9px;cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.mv:hover{border-color:rgba(176,58,42,.45)}
+.mv.on{border-color:var(--red);box-shadow:0 0 0 3px rgba(176,58,42,.13);background:#fffdf8}
+.mv h4{font-weight:800;font-size:17px;line-height:1.4}
+.mv p{font-size:14px;line-height:1.6;color:var(--ink2);margin-top:2px}
+.mv .src{margin-top:3px}
+.mv[disabled]{cursor:default}
+.verdict{margin-top:22px;display:flex;align-items:flex-end;gap:12px;animation:up .5s both}
+.verdict .bubble{font-size:17px;max-width:760px;margin-bottom:44px;padding:12px 18px}
+.verdict .res{display:inline-block;font-weight:900;font-size:22px;letter-spacing:3px;margin-right:6px}
+.verdict .res.ok{color:var(--green)} .verdict .res.half{color:#b7791f}
+.verdict .lks{--w:92px;--h:113px}
+
+/* ---------- 论点卡 ---------- */
+.card-wrap{display:grid;grid-template-columns:300px 1fr;gap:28px;margin-top:20px;align-items:start}
+.chips h4{font-size:17px;font-weight:900;letter-spacing:2px;margin-bottom:8px}
+.chips h4 small{display:block;font-size:13px;color:var(--ink3);font-weight:600;letter-spacing:0;margin-top:2px}
+.chip{display:flex;align-items:center;gap:8px;width:100%;text-align:left;font-size:14.5px;font-weight:700;background:rgba(250,252,248,.85);border:1.5px solid var(--line);border-radius:30px;padding:6px 12px;margin-bottom:7px;cursor:pointer}
+.chip i{font-style:normal;width:18px;height:18px;flex:none;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;color:transparent}
+.chip.on{border-color:var(--red)} .chip.on i{background:var(--red);border-color:var(--red);color:#fff}
+.lcard{position:relative;background:#fbfcf8;border:1px solid var(--line);border-radius:4px;padding:30px 34px 26px;box-shadow:0 16px 40px rgba(30,50,40,.13);animation:unroll .7s both cubic-bezier(.3,.7,.2,1)}
+.lcard:before{content:"";position:absolute;inset:8px;border:1px solid rgba(176,58,42,.18);pointer-events:none;border-radius:2px}
+.lcard .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.lcard .hd small{font-size:13.5px;color:var(--ink3);font-weight:600;display:block}
+.lcard .hd h2{font-weight:900;font-size:22px;line-height:1.4;margin-top:2px}
+.lcard .stamp{flex:none;font-weight:900;font-size:17px;color:var(--red);border:2.5px solid var(--red);padding:6px 6px;writing-mode:vertical-rl;letter-spacing:4px;border-radius:3px;transform:rotate(6deg);opacity:.85}
+.lsec{margin-top:18px;padding-top:14px;border-top:1px dashed rgba(30,80,70,.2)}
+.lsec .k{font-size:13.5px;font-weight:800;letter-spacing:3px;color:var(--red)}
+.lsec .stand{display:flex;align-items:center;gap:12px;margin-top:6px}
+.lsec .stand b{font-size:34px;font-weight:900;letter-spacing:3px}
+.lsec .stand .seal{font-size:13px;padding:5px 4px}
+.lsec .v{font-size:15.5px;line-height:1.7;font-weight:500;margin-top:4px}
+.lsec ol{margin:6px 0 0 1.3em}
+.lsec li{font-size:15px;line-height:1.65;margin-top:6px}
+.lsec li b{font-weight:800}
+.lsec .src{margin-top:0;margin-left:4px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);opacity:0;z-index:20;background:rgba(28,42,39,.92);color:#fff;font-size:15px;font-weight:600;padding:10px 20px;border-radius:30px;transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%)}
+
+/* ---------- 手机 ---------- */
+@media (max-width:760px){
+  .land{background-position:28% 48px;background-size:auto 400px}
+  body[data-view=sect] .land:after{background:linear-gradient(180deg,rgba(238,244,240,.55) 0%,rgba(238,244,240,.05) 12%,rgba(238,244,240,.05) 34%,rgba(242,247,243,.93) 46%,rgba(242,247,243,.96) 100%)}
+  body:not([data-view=sect]) .land{background-position:28% 100%;background-size:auto 360px}
+  .top{padding:12px 16px 0;gap:10px}.logo{font-size:20px;letter-spacing:4px}
+  .q{font-size:12.5px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .snd{padding:4px 10px;font-size:12px}.snd span{display:none}
+  .sheet{padding:16px 16px 50px}
+  .h-sec{font-size:32px;letter-spacing:4px}.sub{font-size:15px}
+  .btn{font-size:17px;letter-spacing:3px;padding:11px 18px;width:100%}
+  .btn.ghost{font-size:15.5px}
+  .actions{gap:10px}
+  .host .bubble{margin-bottom:40px;font-size:14px}
+  .host .lks,.atk-host .lks,.verdict .lks{--w:62px;--h:76px}
+  /* 首页 */
+  .home-hero{flex-direction:column;align-items:flex-start;margin:10px 0 24px}
+  .home-hero h1{font-size:54px;letter-spacing:8px}
+  .home-hero .slogan{font-size:18px}
+  .home-hero .host .bubble{margin-bottom:36px;max-width:none}
+  .topics{grid-template-columns:1fr;gap:20px}
+  .topic h3{font-size:24px}.topic .faces img{height:50px}
+  .topic.soon{min-height:0;padding:18px 20px}.topic.soon h3{font-size:20px}
+  /* 开场 */
+  .lineup{grid-template-columns:repeat(4,1fr);gap:4px}
+  .lu img{height:120px}.lu b{font-size:13.5px;letter-spacing:0}.lu small{font-size:11.5px}
+  /* 门派 */
+  .stage{grid-template-columns:1fr;gap:0;padding:0 18px;min-height:0}
+  .hero{height:270px;justify-content:center;padding-right:0}
+  .fig{height:262px;max-width:70%}
+  .teller{left:-4px;bottom:-4px}
+  .teller .lks{--w:62px;--h:76px}
+  .teller .bubble{display:none}
+  .panel{padding:8px 0 24px;align-self:start}
+  .name{gap:12px}.name h1{font-size:46px;letter-spacing:3px}.name .seal{font-size:12px;padding:5px 4px}
+  .claim{font-size:15px;margin:6px 0 14px}
+  .stats{gap:18px}.stat .num{font-size:42px}.stat .lb{font-size:13px;margin-top:4px}.stat .tr{margin-top:6px}
+  .leader{font-size:12px;margin:10px 0 20px}
+  .killer{padding:18px 18px 12px}
+  .killer h2{font-size:28px}.killer p{font-size:16px}
+  .minis{grid-template-columns:1fr}
+  .say{display:block}
+  .roster{gap:6px;overflow-x:auto;justify-content:flex-start;padding:0 16px 84px}
+  .ro{flex:none;font-size:13px;padding-right:10px}.ro img{height:36px}
+  .next{left:16px;right:16px;bottom:12px;font-size:19px}
+  /* 裁判 */
+  .judge{grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  .judge[data-n="3"]{grid-template-columns:1fr 1fr}
+  .jc{padding:10px 10px 12px}
+  .jc .pic{height:120px}
+  .jc h3{font-size:18px;letter-spacing:0}.jc h3 small{display:block;margin:2px 0 0;font-size:11.5px}
+  .jc p{font-size:13px}
+  .jc .nums{gap:10px;font-size:11.5px}.jc .nums b{font-size:19px}
+  .jc .kz{font-size:12px}
+  .jc .ck{width:24px;height:24px;font-size:12px;right:8px;top:8px}
+  /* 出战 */
+  #duel .h-sec{font-size:25px;letter-spacing:1px}
+  .duel-grid{grid-template-columns:1fr;gap:18px;margin-top:14px}
+  .atk{padding:20px 18px 12px}.atk h2{font-size:22px}.atk p{font-size:15px}
+  .atk-host .bubble{margin-bottom:30px;font-size:14px}
+  .pick-t{font-size:18px}.pick-t small{display:block;margin:2px 0 0}
+  .verdict .bubble{font-size:15px;margin-bottom:30px}
+  .verdict .res{font-size:19px}
+  /* 论点卡 */
+  .card-wrap{grid-template-columns:1fr;gap:18px}.card-wrap .chips{order:2}
+  .lcard{padding:22px 18px 18px}
+  .lcard .hd h2{font-size:18px}
+  .lsec .stand b{font-size:26px}
+  .lsec li{font-size:14px}.lsec .v{font-size:14.5px}
+}
+</style>
+</head>
+<body data-view="home">
+<div class="land"></div><div class="paper"></div><div class="mist m1"></div><div class="mist m2"></div>
+<header class="top">
+  <button class="logo" id="toHome" title="回首页">看山论剑</button>
+  <div class="q" id="qline"></div>
+  <button class="snd" id="snd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg><span>开声音</span></button>
+</header>
+
+<!-- ① 首页 / 选题 -->
+<section class="view" id="v-home"><div class="sheet">
+  <div class="home-hero">
+    <div><h1>看山论剑</h1><div class="slogan">一个问题，几大门派，<em>谁最强你说了算。</em></div></div>
+    <div class="host"><div class="lks" role="img" aria-label="说书人刘看山（知乎官方形象）"></div><div class="bubble">各位看官，挑一道论题，我来说书。</div></div>
+  </div>
+  <div class="live-box">
+    <span class="tag">现场论题</span>
+    <p>输入一个新问题。这一局会当场调知乎搜索把回答拉回来，再按原来的分门派规矩整理；引句对不上原文的不会放上来。首页上原来的两道论题仍是赛前整理好的。</p>
+    <div class="row">
+      <input id="liveQ" maxlength="80" placeholder="例如：现在还值得考研吗" />
+      <button class="btn" id="liveBtn" type="button">现场拉回答</button>
+    </div>
+    <div class="msg" id="liveMsg"></div>
+  </div>
+  <div class="topics" id="topics"></div>
+</div></section>
+
+<!-- ② 开场 -->
+<section class="view" id="v-open"><div class="sheet">
+  <div class="h-sec" id="openTitle">四大门派 · 今日论剑</div>
+  <div class="lineup" id="lineup"></div>
+  <div class="host"><div class="lks" role="img" aria-label="说书人刘看山"></div><div class="bubble" id="opening"></div></div>
+  <div class="actions"><button class="btn" id="goFirst">第一派上场</button></div>
+  <div class="note" id="kouJing"></div>
+</div></section>
+
+<!-- ③ 门派亮招 -->
+<section class="view" id="v-sect">
+  <main class="stage"><section class="hero" id="hero"></section><section class="panel" id="panel"></section></main>
+  <nav class="roster" id="roster"></nav>
+</section>
+<button class="next" id="next">下一派上场</button>
+
+<!-- ④ 当裁判 -->
+<section class="view" id="v-judge"><div class="sheet">
+  <div class="h-sec">你来当裁判</div>
+  <div class="host" style="margin-top:6px"><div class="lks" role="img" aria-label="说书人刘看山"></div><div class="bubble" id="judgeSay">四派亮完招了。我只说书，不下判——<em>谁最能说服你，你就站谁。</em>站少数派也完全可以。</div></div>
+  <div class="judge" id="judge"></div>
+  <div class="actions"><button class="btn" id="goDuel" disabled>站这派，出战</button><button class="btn ghost" id="goWatch" disabled>只观战，直接出论点卡</button></div>
+</div></section>
+
+<!-- ⑤ 出战 -->
+<section class="view" id="v-duel"><div class="sheet" id="duel"></div></section>
+
+<!-- ⑥ 论点卡 -->
+<section class="view" id="v-card"><div class="sheet" id="card"></div></section>
+
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script src="data_AI伴侣.js"></script>
+<script src="sound.js"></script>
+<script>
+/* ======================= 数据（全部来自 data.js：门派结果.json 原样嵌入） ======================= */
+const C = window.KSLJ_CAST;
+/* 论题列表：0 = 中美 AI（data.js，原样不动）；之后的来自 data_*.js（window.KSLJ_MORE） */
+const TOPICS = [{topic: window.KSLJ_TOPIC, preset: window.KSLJ_PRESET}, ...(window.KSLJ_MORE||[])];
+let T, P, KEYS, S, CAST, TI = 0;
+const CN = ["零","一","两","三","四","五"];
+function useTopic(i){
+  TI=i; T=TOPICS[i].topic; P=TOPICS[i].preset; KEYS=P.sectKeys;
+  S={}; KEYS.forEach((k,j)=>{ const s=T.sects[j]; S[k]=Object.assign({key:k, idx:j, minor: s.answerShare < T.minorityLine}, s); });
+  CAST=castOf(T,P);
+}
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = n => n.toLocaleString("en-US");
+
+/* 招：zh.s0 = 中国会赢派第 1 条秘籍；zh.d0 = 第 1 条过招 */
+function mv(id){
+  const [k,m] = id.split("."); const s=S[k]; const sec = m[0]==="s";
+  const x = (sec ? s.secrets : s.duels)[+m.slice(1)];
+  return {id, k, sect:s, kind: sec?"秘籍":"过招", title: sec ? x.title : x.move, point: sec ? x.point : x.move,
+          type: sec ? x.type : "过招", quote:x.quote, author:x.author, url:x.url, rid:x.rid, killer:!!x.killer, target:x.target};
+}
+const movesOf = k => [...S[k].secrets.map((_,i)=>mv(`${k}.s${i}`)), ...S[k].duels.map((_,i)=>mv(`${k}.d${i}`))];
+const killerOf = k => { const i = S[k].secrets.findIndex(x=>x.killer); return mv(`${k}.s${i<0?0:i}`); };
+function othersOf(k){
+  if (P.showOthers && P.showOthers[k]) return P.showOthers[k].map(m=>mv(`${k}.${m}`));
+  const kid = killerOf(k).id;
+  return S[k].secrets.map((_,i)=>mv(`${k}.s${i}`)).filter(x=>x.id!==kid).slice(0,2);
+}
+const srcA = x => `<a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">—— ${esc(x.author)} · <b>看原回答</b> ›</a>`;
+const qt = q => `「${esc(q)}」`;
+/* 英文术语：出现在哪一块，就在那一块底下加一行小字解释（12-03 用户定；原话一字不改，解释另起一行） */
+const GLOSS = [
+  [/SOTA/, "SOTA＝当前最强成绩（各项测评排行榜第一）"],
+  [/ROI/, "ROI＝投入产出比（花一块钱能赚回多少）"],
+  [/AGI/, "AGI＝通用人工智能（像人一样样样都会的 AI）"],
+  [/API/, "API＝接口（别的软件调用这个模型的通道）"],
+  [/\bHAI\b/, "HAI＝斯坦福大学「以人为本人工智能研究院」"],
+  [/\bgeo\b/i, "GEO＝生成式引擎优化（让内容更容易被 AI 搜索引用）"],
+];
+const glossOf = t => GLOSS.filter(([re])=>re.test(t)).map(([,x])=>x);
+function glossify(){
+  document.querySelectorAll(".killer,.mini,.atk,.mv,.bubble,.lcard li,.lcard .v,.claim,.say").forEach(el=>{
+    if (el.querySelector(":scope > .gloss")) return;
+    const g = glossOf(el.textContent); if (!g.length) return;
+    const d = document.createElement("small"); d.className="gloss"; d.textContent = g.join("；"); el.appendChild(d);
+  });
+}
+new MutationObserver(()=>{ cancelAnimationFrame(glossify._r); glossify._r=requestAnimationFrame(glossify); }).observe(document.body,{childList:true,subtree:true});
+
+/* ---------- 人物：按气质标签从人物库挑，同一局不重复（规则见 样张说明.md「以后怎么配」） ---------- */
+const NEAR = {掌门:["领袖","武将"],领袖:["掌门"],武将:["掌门","实干","神射"],实干:["武将"],神射:["武将"],侠客:["少年","莽汉","女侠"],少年:["侠客","风流"],
+  莽汉:["侠客"],女侠:["侠客"],风流:["少年"],谋士:["军师","书生"],军师:["谋士"],书生:["学究","谋士"],学究:["书生"],隐士:["神医","道人"],道人:["隐士"],神医:["隐士"]};
+function castOf(T,P){ const used=new Set(), out={}, ks=P.sectKeys;
+  const order=ks.map((k,j)=>[k,T.sects[j].answerCount]).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  for(const k of order){ const t=P.temper[k];
+    let p = C.人物.find(r=>!used.has(r.id)&&r.气质.includes(t))
+         || C.人物.find(r=>!used.has(r.id)&&r.气质.some(q=>(NEAR[t]||[]).includes(q)))
+         || C.人物.find(r=>!used.has(r.id));
+    used.add(p.id); out[k]=p; }
+  return out; }
+const imgOf = (cast, k, cls="") => `<img class="${cls}" src="素材/人物库/${cast[k].文件}" alt="${esc(cast[k].人物)}，取自明·陈洪绶《水浒叶子》">`;
+const img = (k, cls="") => imgOf(CAST, k, cls);
+useTopic(0);
+
+/* ======================= 状态 ======================= */
+const G = {cur:0, seen:new Set(), pick:null, first:null, stance:null, rounds:[], used:new Set(), duelSel:null, cardSel:null, watched:false};
+function go(v){ SND.play("paper"); document.body.dataset.view=v; window.scrollTo(0,0); }
+function toast(t){ const e=$("toast"); e.textContent=t; e.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(()=>e.classList.remove("show"),1800); }
+$("toHome").onclick = ()=>go("home");
+$("snd").onclick = ()=>{ toast(SND.toggle()?"声音已开":"声音已关"); };
+
+/* ======================= ① 首页 ======================= */
+const topicCard = (i) => { const t=TOPICS[i].topic, p=TOPICS[i].preset, cast=castOf(t,p);
+  const tag = i===0 ? "今日论题" : (p.card&&p.card.tag) || `论题 ${i+1}`;
+  const meta = i===0 ? `知乎 3 个同题问题 · 共 726 条回答<br>精读 ${t.stats["回答总数（本次分析）"]} 条高赞 · 吵成 ${t.sects.length} 大门派` : p.card.meta;
+  return `<div class="topic ${i===0?"main":""}"><span class="tag">${esc(tag)}</span>
+    <h3>${esc(t.question)}</h3>
+    <div class="meta">${meta}</div>
+    <div class="faces">${p.sectKeys.map(k=>imgOf(cast,k)).join("")}</div>
+    <button class="btn ${i===0?"":"ghost"}" data-topic="${i}" ${i===0?'id="start"':""}>开始论剑</button>
+  </div>`; };
+const soon = n => `<div class="topic soon" title="话题待选定"><span class="tag">论题位 ${n}</span><h3>即将开放</h3><div class="meta">话题还在挑选，数据整理好后上线</div></div>`;
+$("topics").innerHTML = TOPICS.map((_,i)=>topicCard(i)).join("") + [2,3].slice(TOPICS.length-1).map(soon).join("");
+$("topics").querySelectorAll("[data-topic]").forEach(b=>b.onclick=()=>startTopic(+b.dataset.topic));
+$("liveBtn").onclick = runLive;
+async function runLive(){
+  const q = $("liveQ").value.trim();
+  if (!q){ $("liveMsg").textContent = "先写一个论题。"; return; }
+  $("liveBtn").disabled = true;
+  $("liveMsg").textContent = "正在调知乎搜索，再核对原话。大约要一分钟，请先别关这个页面。";
+  try{
+    const res = await fetch("/api/live", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({query:q})});
+    const data = await res.json();
+    if (!data.ok){
+      const bits = [`<div>${esc(data.message || "没跑通")}</div>`];
+      if (data.items && data.items.length){
+        bits.push(`<ul class="raw">${data.items.map(it=>`<li><b>${esc(it.author)}</b> · ${fmt(it.voteup)} 赞<br>${esc(it.excerpt)} <a href="${esc(it.url)}" target="_blank" rel="noopener">看原回答</a></li>`).join("")}</ul>`);
+      }
+      $("liveMsg").innerHTML = bits.join("");
+      return;
+    }
+    TOPICS.push({topic: data.topic, preset: data.preset});
+    startTopic(TOPICS.length - 1);
+  }catch(e){
+    $("liveMsg").textContent = "连不上本机服务。请用说明里的地址打开，不要直接双击这个网页文件。";
+  }finally{
+    $("liveBtn").disabled = false;
+  }
+}
+
+/* ======================= ② 开场 ======================= */
+function startTopic(i){
+  useTopic(i);
+  Object.assign(G, {cur:0, seen:new Set(), pick:null, first:null, stance:null, rounds:[], used:new Set(), duelSel:null, cardSel:null, watched:false});
+  const n = CN[KEYS.length] || KEYS.length;
+  $("qline").textContent = "今日论题：" + T.question;
+  $("openTitle").textContent = `${n==="两"?"二":n}大门派 · 今日论剑`;
+  $("judgeSay").innerHTML = `${n}派亮完招了。我只说书，不下判——<em>谁最能说服你，你就站谁。</em>站少数派也完全可以。`;
+  $("lineup").style.gridTemplateColumns = `repeat(${KEYS.length},1fr)`;
+  $("judge").dataset.n = KEYS.length;
+  $("lineup").innerHTML = KEYS.map((k,i)=>`<div class="lu" style="animation-delay:${.15*i}s">${img(k)}<b>${esc(S[k].name)}</b><small>回答 ${S[k].answerShare}%${S[k].minor?" · 少数派":""}</small></div>`).join("");
+  $("opening").textContent = T.opening;
+  $("kouJing").textContent = "口径：" + T.stats["口径"];
+  go("open");
+}
+$("qline").textContent = "今日论题：" + T.question;
+$("goFirst").onclick = ()=>showSect(0);
+
+/* ======================= ③ 门派亮招 ======================= */
+function showSect(i){
+  G.cur=i; const k=KEYS[i], s=S[k]; G.seen.add(i);
+  const kl=killerOf(k), ot=othersOf(k), say=P.say[k]||"";
+  const lv=(s.members.find(m=>m.rid===s.leader.rid)||{}).voteup;
+  $("hero").innerHTML = `${img(k,"fig")}
+    <div class="teller"><div class="lks" role="img" aria-label="说书人刘看山（知乎官方形象）"></div><div class="bubble">${say}</div></div>`;
+  $("panel").innerHTML = `
+    <div class="name"><h1>${esc(s.name)}</h1><span class="seal">${esc(s.subtitle)}</span></div>
+    <div class="claim">${s.minor?`<span class="minor" title="回答占比低于 ${T.minorityLine}%">少数派</span>`:""}${esc(s.idea)}。</div>
+    <div class="stats">
+      <div class="stat a"><div class="num">${s.answerShare}<small>%</small></div><div class="lb">回答占比</div><div class="tr"><span class="fl" style="width:${s.answerShare}%"></span></div></div>
+      <div class="stat b"><div class="num">${s.voteShare}<small>%</small></div><div class="lb">点赞占比</div><div class="tr"><span class="fl" style="width:${s.voteShare}%"></span></div></div>
+    </div>
+    <div class="leader">掌门 <a href="${esc(s.leader.url)}" target="_blank" rel="noopener">${esc(s.leader.author)}</a>${lv!=null?` · ${fmt(lv)} 赞同`:""} · ${s.answerCount} 位答主站这派</div>
+    <div class="killer"><span class="tag">最狠一招</span>
+      <h2>${esc(kl.title)}<span class="ty">${esc(kl.type)}</span></h2><p>${qt(kl.quote)}</p>${srcA(kl)}</div>
+    ${ot.length?`<details class="more"><summary>${ot.length===1?"另一招":"另两招"}：${ot.map(x=>esc(x.title)).join(" · ")} <i>展开</i></summary>
+      <div class="minis ${ot.length===1?"one":""}">${ot.map(x=>`<div class="mini"><h4>${esc(x.title)}<span class="ty">${esc(x.type)}</span></h4><p>${qt(x.quote)}</p>${srcA(x)}</div>`).join("")}</div></details>`:""}
+    <div class="say"><b>刘看山：</b>${say}</div>`;
+  $("roster").innerHTML = KEYS.map((x,j)=>`<button class="ro ${j===i?"on":""}" data-i="${j}">${img(x)}<div>${esc(S[x].name)}${G.seen.has(j)&&j!==i?'<span class="dot" title="看过了"></span>':""}<small>${S[x].answerShare}%${S[x].minor?" · 少数派":""}</small></div></button>`).join("");
+  $("roster").querySelectorAll(".ro").forEach(b=>b.onclick=()=>showSect(+b.dataset.i));
+  $("next").textContent = i<KEYS.length-1 ? "下一派上场" : `${CN[KEYS.length]||KEYS.length}派看完 · 去当裁判`;
+  go("sect");
+}
+$("next").onclick = ()=> G.cur<KEYS.length-1 ? showSect(G.cur+1) : showJudge();
+
+/* ======================= ④ 当裁判 ======================= */
+function showJudge(){
+  $("judge").innerHTML = KEYS.map(k=>{ const s=S[k]; return `<button class="jc ${G.pick===k?"on":""}" data-k="${k}">
+    <span class="ck">✓</span><div class="pic">${img(k)}</div>
+    <h3>${esc(s.name)}<small>${esc(s.subtitle)}</small></h3>
+    <p>${s.minor?'<span class="minor">少数派</span>':""}${esc(s.idea)}</p>
+    <div class="nums"><span class="a"><b>${s.answerShare}%</b>回答</span><span class="b"><b>${s.voteShare}%</b>点赞</span></div>
+    <div class="kz">最狠一招：${esc(killerOf(k).title)}</div></button>`; }).join("");
+  $("judge").querySelectorAll(".jc").forEach(b=>b.onclick=()=>{ G.pick=b.dataset.k; showJudge(); });
+  $("goDuel").disabled = $("goWatch").disabled = !G.pick;
+  if (G.pick){ $("goDuel").textContent = `站「${S[G.pick].name}」，出战`; }
+  go("judge");
+}
+function resetDuel(){ G.first=G.pick; G.stance=G.pick; G.rounds=[]; G.used=new Set(); G.cardSel=null; }
+$("goDuel").onclick = ()=>{ SND.play("stamp"); resetDuel(); G.watched=false; nextRound(null); };
+$("goWatch").onclick = ()=>{ resetDuel(); G.watched=true; showCard(); };
+
+/* ======================= ⑤ 出战 ======================= */
+function findAttack(k, prefer){
+  const left = (P.attacks[k]||[]).filter(a=>!G.used.has(a.from));
+  return (prefer && left.find(a=>a.from.split(".")[0]===prefer)) || left[0] || null;
+}
+function nextRound(prefer){
+  const a = findAttack(G.stance, prefer);
+  if (!a){ toast("对面的招已经出尽了"); return showCard(); }
+  G.used.add(a.from); G.duelSel=null;
+  G.rounds.push({defend:G.stance, attack:a, counter:null, ok:null, reason:""});
+  renderDuel(); go("duel");
+}
+function renderDuel(){
+  const r = G.rounds[G.rounds.length-1], A = mv(r.attack.from), me = S[r.defend], done = !!r.counter;
+  const mine = movesOf(r.defend);
+  const opp = A.sect;
+  const canSwitch = findAttack(opp.key, r.defend);
+  $("duel").innerHTML = `
+    <div class="duel-head"><span class="round">第 ${G.rounds.length} 回合</span></div>
+    <div class="h-sec" style="margin-top:8px">${esc(opp.name)} <span style="color:var(--ink3);font-weight:600">对</span> ${esc(me.name)}</div>
+    <div class="duel-grid">
+      <div>
+        <div class="atk"><span class="tag">${esc(opp.name)} 出招</span>
+          <h2>${esc(A.title)}</h2><p>${qt(A.quote)}</p>${srcA(A)}</div>
+        <div class="atk-host"><div class="lks" role="img" aria-label="说书人刘看山"></div>
+          <div class="bubble">我替${esc(opp.name)}出这一招——<em>这是对面答主的原话</em>，点得回原回答。你用本派哪一招接？</div></div>
+      </div>
+      <div>
+        <div class="pick-t">你回哪一招？<small>本派「${esc(me.name)}」的秘籍和过招，全部带出处</small></div>
+        ${mine.map(x=>`<div class="mv ${(done?r.counter:G.duelSel)===x.id?"on":""}" data-id="${x.id}" role="button" tabindex="0">
+          <h4>${esc(x.title)}<span class="ty">${esc(x.type)}</span></h4><p>${qt(x.quote)}</p>${srcA(x)}</div>`).join("")}
+        ${done?"":`<div class="actions" style="margin-top:12px"><button class="btn" id="hit" ${G.duelSel?"":"disabled"}>出招</button></div>`}
+      </div>
+    </div>
+    <div id="vd"></div>`;
+  if (!done){
+    $("duel").querySelectorAll(".mv").forEach(b=>b.onclick=e=>{ if(e.target.closest("a")) return; G.duelSel=b.dataset.id; renderDuel(); });
+    $("hit").onclick = ()=>{ judge(r, G.duelSel); renderDuel(); setTimeout(()=>$("vd").scrollIntoView({behavior:"smooth",block:"center"}),60); };
+  } else {
+    const goodTitles = Object.keys(r.attack.good).map(id=>"「"+mv(id).title+"」");
+    $("vd").innerHTML = `
+      <div class="verdict"><div class="lks" role="img" aria-label="说书人刘看山"></div>
+        <div class="bubble"><span class="res ${r.ok?"ok":"half"}">${r.ok?"接住了！":"接住一半"}</span>${esc(r.reason)}
+        ${!r.ok&&goodTitles.length?`<br><span style="color:var(--ink2);font-size:.9em">本派更对路的接法：${goodTitles.join("、")}。</span>`:""}
+        <br><span style="color:var(--ink2);font-size:.9em">我只判接没接住，不判谁对。你还站「${esc(me.name)}」吗？</span></div></div>
+      <div class="actions">
+        <button class="btn" id="stay">坚持「${esc(me.name)}」，出论点卡</button>
+        <button class="btn ghost" id="switch">改投「${esc(opp.name)}」${canSwitch?"，再来一轮":"，出论点卡"}</button>
+      </div>`;
+    $("stay").onclick = showCard;
+    $("switch").onclick = ()=>{ const old=G.stance; G.stance=opp.key; G.cardSel=null; canSwitch ? nextRound(old) : showCard(); };
+  }
+}
+function judge(r, id){
+  SND.play("clash"); r.counter=id; const g=r.attack.good[id];
+  if (g){ r.ok=true; r.reason=g; setTimeout(()=>SND.play("ding"),260); }
+  else { r.ok=false; const A=mv(r.attack.from);
+    const C=mv(id); r.reason = r.attack.weak || `${C.kind==="秘籍"?`好一招「${C.title}」`:"好一记过招"}，可惜打偏了！对面攻的是「${A.point}」，这招没正面接住，对面还能追着打。`; }
+}
+
+/* ======================= ⑥ 论点卡 ======================= */
+function cardData(){
+  const k=G.stance, s=S[k];
+  const last = [...G.rounds].reverse().find(r=>r.defend===k && r.counter);
+  let face;
+  if (last) face = {A:mv(last.attack.from), C:mv(last.counter), ok:last.ok, reason:last.reason};
+  else { const a=(P.attacks[k]||[])[0];
+    if (a){ const g=Object.keys(a.good)[0]; face={A:mv(a.from), C:g?mv(g):null, ok:null, reason:g?a.good[g]:(a.weak||"")}; } }
+  if (!G.cardSel){
+    const pre=[]; G.rounds.filter(r=>r.defend===k&&r.ok).forEach(r=>pre.push(r.counter));
+    pre.push(killerOf(k).id, ...othersOf(k).map(x=>x.id));
+    G.cardSel=[...new Set(pre)].slice(0,3);
+  }
+  const switched = G.first!==G.stance;
+  const stanceTxt = G.watched ? "只观战，没出战，立场未经过招检验"
+    : switched ? `初选「${S[G.first].name}」，过招 ${G.rounds.length} 回合后改投「${s.name}」`
+    : `没改过，立场坚定：过招 ${G.rounds.length} 回合，始终站「${s.name}」`;
+  return {k,s,face,stanceTxt,switched,picks:G.cardSel.map(mv)};
+}
+function showCard(){
+  const d=cardData(), {k,s,face}=d;
+  const faceHtml = face ? `
+      <div class="v"><b>${esc(face.A.sect.name)} · ${esc(face.A.title)}</b>：${qt(face.A.quote)}${srcA(face.A)}</div>
+      <div class="v" style="margin-top:6px">${face.ok===null
+        ? (face.C?`<b>还没亲自接过。</b>刘看山建议用本派「${esc(face.C.title)}」接：${esc(face.reason)}${srcA(face.C)}`:`<b>还没亲自接过。</b>${esc(face.reason)}`)
+        : `<b>我用「${esc(face.C.title)}」接——${face.ok?"接住了":"接住一半"}：</b>${esc(face.reason)}${srcA(face.C)}`}</div>`
+    : `<div class="v">对面还没对本派出过招。</div>`;
+  $("card").innerHTML = `
+    <div class="h-sec">论点卡</div>
+    <div class="sub">我站哪派、凭哪几招、对面最狠一招怎么接——每一招都能点回知乎原回答。</div>
+    <div class="card-wrap">
+      <div class="chips"><h4>挑招放进卡里<small>本派全部秘籍和过招，点一下加入/拿掉</small></h4>
+        ${movesOf(k).map(x=>`<button class="chip ${G.cardSel.includes(x.id)?"on":""}" data-id="${x.id}"><i>✓</i>${esc(x.title)}</button>`).join("")}
+      </div>
+      <div>
+        <div class="lcard" id="lcard">
+          <div class="hd"><div><small>看山论剑 · 今日论题</small><h2>${esc(T.question)}</h2></div><div class="stamp">${d.switched?"改投":G.watched?"观战":"坚定"}</div></div>
+          <div class="lsec"><div class="k">我站</div>
+            <div class="stand"><b>${esc(s.name)}</b><span class="seal">${esc(s.subtitle)}</span>${s.minor?'<span class="minor" style="font-size:13px">少数派</span>':""}</div>
+            <div class="v">${esc(s.idea)}。<span style="color:var(--ink3)">（回答占比 ${s.answerShare}% · 点赞占比 ${s.voteShare}%）</span></div></div>
+          <div class="lsec"><div class="k">我凭这几招</div>
+            ${d.picks.length?`<ol>${d.picks.map(x=>`<li><b>${esc(x.title)}</b><span class="ty">${esc(x.type)}</span> ${qt(x.quote)}${srcA(x)}</li>`).join("")}</ol>`:`<div class="v" style="color:var(--ink3)">左边点选至少一招。</div>`}</div>
+          <div class="lsec"><div class="k">对面最狠一招，我怎么接</div>${faceHtml}</div>
+          <div class="lsec"><div class="k">改没改过立场</div><div class="v">${esc(d.stanceTxt)}</div></div>
+        </div>
+        <div class="actions">
+          <button class="btn" id="copy">一键复制成文字</button>
+          <button class="btn ghost" id="again">换一派再论</button>
+          <button class="btn ghost" id="home2">回首页</button>
+        </div>
+      </div>
+    </div>`;
+  $("card").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ const id=b.dataset.id;
+    G.cardSel = G.cardSel.includes(id) ? G.cardSel.filter(x=>x!==id) : [...G.cardSel,id]; showCard(); });
+  $("copy").onclick = ()=>copyText(cardText());
+  $("again").onclick = showJudge;
+  $("home2").onclick = ()=>go("home");
+  if (document.body.dataset.view!=="card") go("card");
+}
+function cardText(){
+  const d=cardData(), {s,face}=d, L=[];
+  L.push("【看山论剑｜论点卡】", "论题："+T.question, "");
+  L.push(`我站：${s.name}（${s.subtitle}）${s.minor?"· 少数派":""}`, `主张：${s.idea}`, `本派声量：回答占比 ${s.answerShare}% · 点赞占比 ${s.voteShare}%`, "");
+  L.push("我凭这几招：");
+  d.picks.forEach((x,i)=>L.push(`${i+1}. ${x.title}（${x.type}）：「${x.quote}」——${x.author}，原回答：${x.url}`));
+  L.push("");
+  if (face){
+    L.push(`对面最狠一招：${face.A.sect.name}·${face.A.title}：「${face.A.quote}」——${face.A.author}，原回答：${face.A.url}`);
+    if (face.ok===null) L.push(face.C?`我怎么接（还没亲自接过，刘看山建议）：用「${face.C.title}」——${face.reason}（${face.C.author}，原回答：${face.C.url}）`:`我怎么接：${face.reason}`);
+    else L.push(`我怎么接：用「${face.C.title}」，${face.ok?"接住了":"接住一半"}——${face.reason}（${face.C.author}，原回答：${face.C.url}）`);
+    L.push("");
+  }
+  const gs = glossOf(L.join("\n")); if (gs.length) L.push("注：" + gs.join("；"), "");
+  L.push("改没改过立场："+d.stanceTxt, "", "（每一招都标了答主，能点回知乎原回答。立场没有标准答案，看你被谁说服。）");
+  return L.join("\n");
+}
+async function copyText(t){
+  let ok=false;
+  try{ if(navigator.clipboard&&window.isSecureContext){ await navigator.clipboard.writeText(t); ok=true; } }catch(e){}
+  if(!ok){ const ta=document.createElement("textarea"); ta.value=t; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select();
+    try{ ok=document.execCommand("copy"); }catch(e){} ta.remove(); }
+  window.__lastCopy=t;
+  toast(ok?"已复制，可直接粘到公众号/口播稿":"复制没成功，请手动选中卡片文字");
+}
+</script>
+</body>
+</html>
