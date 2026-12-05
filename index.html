@@ -32,7 +32,9 @@ body:not([data-view=sect]) .land:after{background:linear-gradient(180deg,rgba(24
 
 /* ---------- 顶栏 ---------- */
 .top{position:relative;z-index:5;display:flex;align-items:center;gap:24px;padding:18px 44px 0}
-.logo{font-weight:900;font-size:26px;letter-spacing:6px;color:var(--ink);cursor:pointer;background:none;border:none}
+.back{font-weight:800;font-size:16px;letter-spacing:2px;color:var(--ink2);background:rgba(248,251,247,.75);border:1px solid var(--line);border-radius:30px;padding:6px 14px;cursor:pointer}
+.back[hidden]{display:none}
+.logo{font-weight:900;font-size:26px;letter-spacing:6px;color:var(--ink);cursor:pointer;background:none;border:none;padding-left:2px}
 .q{flex:1;font-size:16px;font-weight:600;color:var(--ink2);letter-spacing:1px}
 body[data-view=home] .q{visibility:hidden}
 .snd{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;border:1px solid var(--line);color:var(--ink2);background:rgba(248,251,247,.75);border-radius:30px;padding:6px 14px;cursor:pointer}
@@ -68,7 +70,7 @@ body[data-view=judge] #v-judge, body[data-view=duel] #v-duel, body[data-view=car
 
 /* ---------- 首页 / 选题 ---------- */
 .home-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:22px 0 30px;animation:up .6s both}
-.home-hero h1{font-weight:900;font-size:88px;letter-spacing:14px;line-height:1.05}
+.home-hero h1{font-weight:900;font-size:88px;letter-spacing:14px;line-height:1.05;padding-left:8px}
 .home-hero .slogan{font-size:24px;font-weight:600;margin-top:14px;color:var(--ink)}
 .home-hero .slogan em{font-style:normal;color:var(--red)}
 .home-hero .host .bubble{margin-bottom:70px;max-width:260px}
@@ -97,12 +99,13 @@ body[data-view=judge] #v-judge, body[data-view=duel] #v-duel, body[data-view=car
 .hot-box .tag{position:absolute;left:18px;top:-13px;font-size:14px;letter-spacing:3px;color:#fff;background:var(--red);padding:2px 12px;border-radius:2px;transform:rotate(-2deg)}
 .hot-box p{margin:8px 0 12px;color:var(--ink2);font-weight:600;line-height:1.65;font-size:15px}
 .hot-list{display:flex;flex-direction:column;gap:8px}
-.hot-list button,.qpick{display:block;width:100%;text-align:left;font:inherit;font-weight:700;font-size:16px;line-height:1.45;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer}
+.hot-list button,.qpick{display:block;width:100%;text-align:left;font:inherit;font-weight:700;font-size:16px;line-height:1.5;padding:10px 14px 10px 18px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer;overflow:visible}
+.hot-list button span,.qpick span{display:inline-block;padding-left:2px}
 .choice{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .choice button{font:inherit;font-weight:800;font-size:18px;padding:10px 18px;border-radius:4px;border:1px solid var(--line);background:#fff;cursor:pointer}
 .choice button.on{border-color:var(--red);color:var(--red)}
 .choice input{flex:1;min-width:240px;font:inherit;font-size:18px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
-.livebar{position:relative;z-index:6;margin:10px 44px 0;padding:8px 14px;background:rgba(252,253,250,.95);border:1px solid var(--line);border-left:6px solid var(--red);font-size:15px;line-height:1.55}
+.livebar{position:relative;z-index:6;margin:10px 44px 0;padding:8px 14px;background:rgba(252,253,250,.95);border:1px solid var(--line);border-left:6px solid var(--red);font-size:15px;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .livebar[hidden]{display:none}
 
 /* ---------- 开场 ---------- */
@@ -207,7 +210,7 @@ body:not([data-view=sect]) .next{display:none}
 .verdict{margin-top:22px;display:flex;align-items:flex-end;gap:12px;animation:up .5s both}
 .verdict .bubble{font-size:17px;max-width:760px;margin-bottom:44px;padding:12px 18px}
 .verdict .res{display:inline-block;font-weight:900;font-size:22px;letter-spacing:3px;margin-right:6px}
-.verdict .res.ok{color:var(--green)} .verdict .res.half{color:#b7791f}
+.verdict .res.ok{color:var(--green)} .verdict .res.half{color:#b7791f} .verdict .res.bad{color:var(--red)} .verdict .res.unk{color:var(--ink2)}
 .verdict .lks{--w:92px;--h:113px}
 
 /* ---------- 论点卡 ---------- */
@@ -242,6 +245,7 @@ body:not([data-view=sect]) .next{display:none}
   body[data-view=sect] .land:after{background:linear-gradient(180deg,rgba(238,244,240,.55) 0%,rgba(238,244,240,.05) 12%,rgba(238,244,240,.05) 34%,rgba(242,247,243,.93) 46%,rgba(242,247,243,.96) 100%)}
   body:not([data-view=sect]) .land{background-position:28% 100%;background-size:auto 360px}
   .top{padding:12px 16px 0;gap:10px}.logo{font-size:20px;letter-spacing:4px}
+  .back{font-size:14px;letter-spacing:1px;padding:4px 10px}
   .q{font-size:12.5px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .snd{padding:4px 10px;font-size:12px}.snd span{display:none}
   .sheet{padding:16px 16px 50px}
@@ -312,6 +316,7 @@ body:not([data-view=sect]) .next{display:none}
 <body data-view="home">
 <div class="land"></div><div class="paper"></div><div class="mist m1"></div><div class="mist m2"></div>
 <header class="top">
+  <button class="back" id="goBack" type="button" hidden>‹ 返回</button>
   <button class="logo" id="toHome" title="回首页">看山论剑</button>
   <div class="q" id="qline"></div>
   <button class="snd" id="snd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg><span>开声音</span></button>
@@ -456,10 +461,37 @@ useTopic(0);
 
 /* ======================= 状态 ======================= */
 const G = {cur:0, seen:new Set(), pick:null, first:null, stance:null, rounds:[], used:new Set(), duelSel:null, cardSel:null, watched:false};
-function go(v){ SND.play("paper"); document.body.dataset.view=v; window.scrollTo(0,0); }
+function go(v){ SND.play("paper"); document.body.dataset.view=v; window.scrollTo(0,0); syncBack(); }
+function picking(){ return !!($("liveMsg") && $("liveMsg").querySelector(".qpick")); }
+function syncBack(){ $("goBack").hidden = document.body.dataset.view === "home" && !picking(); }
+function remember(kind){ if (history.state && history.state.kslj === kind) return; history.pushState({kslj:kind}, ""); }
+history.replaceState({kslj:"home"}, "");
+window.addEventListener("popstate", (ev) => {
+  const s = (ev.state && ev.state.kslj) || "home";
+  if (s !== "play" && liveAbort) liveAbort.abort();
+  $("waitbar").hidden = true;
+  if (s === "home") $("liveMsg").textContent = "";
+  if (s !== "play") document.body.dataset.view = "home";
+  window.scrollTo(0,0);
+  syncBack();
+});
 function toast(t){ const e=$("toast"); e.textContent=t; e.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(()=>e.classList.remove("show"),1800); }
 let liveAbort = null;
-$("toHome").onclick = ()=>{ if (liveAbort) liveAbort.abort(); $("waitbar").hidden = true; go("home"); };
+let livePack = null;
+$("toHome").onclick = ()=>{
+  if (liveAbort) liveAbort.abort();
+  $("waitbar").hidden = true;
+  $("liveMsg").textContent = "";
+  go("home");
+  if (!history.state || history.state.kslj !== "home") history.pushState({kslj:"home"}, "");
+};
+$("goBack").onclick = ()=>{
+  if (history.state && history.state.kslj && history.state.kslj !== "home") { history.back(); return; }
+  if (liveAbort) liveAbort.abort();
+  $("waitbar").hidden = true;
+  $("liveMsg").textContent = "";
+  go("home");
+};
 $("snd").onclick = ()=>{ toast(SND.toggle()?"声音已开":"声音已关"); };
 
 /* ======================= ① 首页 ======================= */
@@ -558,14 +590,13 @@ function showFirstSect(split){
   $("qline").textContent = "今日论题：" + T.question;
   $("judge").dataset.n = KEYS.length;
   const sec = (performance.now() - oathState.t0) / 1000;
-  window.__firstSeconds = Number(sec.toFixed(1));
+  revealBet();
   showSect(0);
-  const bits = [`已翻完 ${topic.stats["回答总数（本次分析）"]} 条回答，第一个门派出山了。用时 ${sec.toFixed(1)} 秒。`];
-  if (topic.oneSidedLine) bits.push(topic.oneSidedLine);
-  if (topic.minorText) bits.push(topic.minorText);
-  bits.push(revealBet());
+  const total = topic.stats["回答总数（本次分析）"];
+  const n = topic.sects.length;
   $("waitbar").hidden = false;
-  $("waitbar").textContent = bits.join("");
+  $("waitbar").textContent = topic.oneSided ? `翻了 ${total} 条，几乎一边倒` : `翻了 ${total} 条，分出 ${n} 派`;
+  window.__firstSeconds = Number(sec.toFixed(1));
 }
 function patchTitles(list){
   let changed = false;
@@ -574,7 +605,10 @@ function patchTitles(list){
     for (const s of T.sects) for (const sec of s.secrets){
       if (sec.rid !== row.rid) continue;
       if (row.quote && row.quote !== sec.quote) continue;
-      sec.title = String(row.title).slice(0, 12);
+      const title = String(row.title || "").replace(/\s/g, "").replace(/[「」“”"']/g, "");
+      const head = String(sec.quote || "").replace(/\s/g, "").slice(0, title.length);
+      if (title.length < 2 || title.length > 8 || title === head) continue;
+      sec.title = title;
       if (row.point) sec.point = String(row.point).slice(0, 22);
       const fit = row.type === "数据" ? /\d/.test(sec.quote)
         : row.type === "亲身经历" ? /我/.test(sec.quote)
@@ -602,12 +636,14 @@ async function startRound(title, url){
   const signal = liveAbort.signal;
   oathState = { stance:"", side:"", bet:"", t0: performance.now() };
   showOath(title);
+  remember("play");
   $("waitbar").hidden = false;
   $("waitbar").textContent = "刘看山正在翻这道题的回答…";
   try{
     const fetched = await postLive({ phase:"fetch", questionUrl:url, title }, signal);
     if (gen !== roundGen) return;
     if (!fetched.ok){ failRound(fetched.message); return; }
+    livePack = { title, items: fetched.items, sig: fetched.sig };
     $("waitbar").textContent = `已翻完 ${fetched.total} 条回答，正在看大家站哪边…`;
     $("oathSay").textContent = `已翻完 ${fetched.total} 条回答。开打之前，你先站个边？`;
     const split = await postLive({ phase:"split", title, items: fetched.items, sig: fetched.sig }, signal);
@@ -632,11 +668,13 @@ async function findQuestions(){
       $("liveMsg").textContent = data.message || "没找到相关问题。";
       return;
     }
-    $("liveMsg").innerHTML = `<div>找到 ${data.questions.length} 个相关问题，点一个开打。</div>` + data.questions.map((it,i)=>`<button class="qpick" type="button" data-i="${i}">${esc(it.title)}</button>`).join("");
+    $("liveMsg").innerHTML = `<div>找到 ${data.questions.length} 个相关问题，点一个开打。</div>` + data.questions.map((it,i)=>`<button class="qpick" type="button" data-i="${i}"><span>${esc(it.title)}</span></button>`).join("");
     $("liveMsg").querySelectorAll(".qpick").forEach(b=>b.onclick=()=>{
       const it = data.questions[+b.dataset.i];
       startRound(it.title, it.url);
     });
+    remember("pick");
+    syncBack();
   }catch(e){
     $("liveMsg").textContent = "没连上。请用线上地址打开，不要直接双击这个网页。";
   }finally{
@@ -652,7 +690,7 @@ async function loadHot(){
       box.textContent = data.message || "热榜暂时没取到，你可以在下面自己出题。";
       return;
     }
-    box.innerHTML = data.items.map((it,i)=>`<button type="button" data-i="${i}">${esc(it.title)}</button>`).join("");
+    box.innerHTML = data.items.map((it,i)=>`<button type="button" data-i="${i}"><span>${esc(it.title)}</span></button>`).join("");
     box.querySelectorAll("button").forEach(b=>b.onclick=()=>{
       const it = data.items[+b.dataset.i];
       startRound(it.title, it.url);
@@ -669,6 +707,7 @@ loadHot();
 
 /* ======================= ② 开场 ======================= */
 function startTopic(i){
+  livePack = null;
   $("waitbar").hidden = true;
   useTopic(i);
   Object.assign(G, {cur:0, seen:new Set(), pick:null, first:null, stance:null, rounds:[], used:new Set(), duelSel:null, cardSel:null, watched:false});
@@ -687,6 +726,16 @@ $("qline").textContent = "今日论题：" + T.question;
 $("goFirst").onclick = ()=>showSect(0);
 
 /* ======================= ③ 门派亮招 ======================= */
+function minorityHtml(){
+  const voices = (T && T.minorVoices) || [];
+  const abs = (T && T.abstainCount) || 0;
+  const bits = [];
+  if (voices.length) bits.push("少数声音：" + voices.map(v => `${v.name} ${v.count} 条`).join("，") + "。");
+  if (abs) bits.push("没表态 " + abs + " 条。");
+  if (T && T.betLine) bits.push(T.betLine);
+  if (!bits.length) return "";
+  return `<div class="note">${esc(bits.join(""))}</div>`;
+}
 function showSect(i){
   G.cur=i; const k=KEYS[i], s=S[k]; G.seen.add(i);
   const kl=killerOf(k), ot=othersOf(k), say=P.say[k]||"";
@@ -705,7 +754,8 @@ function showSect(i){
       <h2>${esc(kl.title)}<span class="ty">${esc(kl.type)}</span></h2><p>${qt(kl.quote)}</p>${srcA(kl)}</div>
     ${ot.length?`<details class="more"><summary>${ot.length===1?"另一招":"另两招"}：${ot.map(x=>esc(x.title)).join(" · ")} <i>展开</i></summary>
       <div class="minis ${ot.length===1?"one":""}">${ot.map(x=>`<div class="mini"><h4>${esc(x.title)}<span class="ty">${esc(x.type)}</span></h4><p>${qt(x.quote)}</p>${srcA(x)}</div>`).join("")}</div></details>`:""}
-    <div class="say"><b>刘看山：</b>${say}</div>`;
+    <div class="say"><b>刘看山：</b>${say}</div>
+    ${i===KEYS.length-1?minorityHtml():""}`;
   $("roster").innerHTML = KEYS.map((x,j)=>`<button class="ro ${j===i?"on":""}" data-i="${j}">${img(x)}<div>${esc(S[x].name)}${G.seen.has(j)&&j!==i?'<span class="dot" title="看过了"></span>':""}<small>${S[x].answerShare}%${S[x].minor?" · 少数派":""}</small></div></button>`).join("");
   $("roster").querySelectorAll(".ro").forEach(b=>b.onclick=()=>showSect(+b.dataset.i));
   $("next").textContent = i<KEYS.length-1 ? "下一派上场" : `${CN[KEYS.length]||KEYS.length}派看完 · 去当裁判`;
@@ -745,7 +795,7 @@ function nextRound(prefer){
   renderDuel(); go("duel");
 }
 function renderDuel(){
-  const r = G.rounds[G.rounds.length-1], A = mv(r.attack.from), me = S[r.defend], done = !!r.counter;
+  const r = G.rounds[G.rounds.length-1], A = mv(r.attack.from), me = S[r.defend], waiting = !!r.pending, done = !!r.counter && !waiting;
   const mine = movesOf(r.defend);
   const opp = A.sect;
   const canSwitch = findAttack(opp.key, r.defend);
@@ -761,20 +811,24 @@ function renderDuel(){
       </div>
       <div>
         <div class="pick-t">你回哪一招？<small>本派「${esc(me.name)}」的秘籍和过招，全部带出处</small></div>
-        ${mine.map(x=>`<div class="mv ${(done?r.counter:G.duelSel)===x.id?"on":""}" data-id="${x.id}" role="button" tabindex="0">
+        ${mine.map(x=>`<div class="mv ${(done||waiting?r.counter:G.duelSel)===x.id?"on":""}" data-id="${x.id}" role="button" tabindex="0">
           <h4>${esc(x.title)}<span class="ty">${esc(x.type)}</span></h4><p>${qt(x.quote)}</p>${srcA(x)}</div>`).join("")}
-        ${done?"":`<div class="actions" style="margin-top:12px"><button class="btn" id="hit" ${G.duelSel?"":"disabled"}>出招</button></div>`}
+        ${done||waiting?"":`<div class="actions" style="margin-top:12px"><button class="btn" id="hit" ${G.duelSel?"":"disabled"}>出招</button></div>`}
       </div>
     </div>
     <div id="vd"></div>`;
-  if (!done){
+  if (waiting) {
+    $("vd").innerHTML = `<div class="verdict"><div class="lks" role="img" aria-label="说书人刘看山"></div><div class="bubble"><span class="res unk">刘看山正在掂量…</span></div></div>`;
+  } else if (!done){
     $("duel").querySelectorAll(".mv").forEach(b=>b.onclick=e=>{ if(e.target.closest("a")) return; G.duelSel=b.dataset.id; renderDuel(); });
-    $("hit").onclick = ()=>{ judge(r, G.duelSel); renderDuel(); setTimeout(()=>$("vd").scrollIntoView({behavior:"smooth",block:"center"}),60); };
+    $("hit").onclick = ()=>beginJudge(r, G.duelSel);
   } else {
-    const goodTitles = Object.keys(r.attack.good).map(id=>"「"+mv(id).title+"」");
+    const goodTitles = Object.keys(r.attack.good||{}).map(id=>"「"+mv(id).title+"」");
+    const resClass = r.unknown ? "unk" : r.ok ? "ok" : "bad";
+    const resText = r.unknown ? "这回合没判出来" : r.ok ? "接住了！" : "没接住";
     $("vd").innerHTML = `
       <div class="verdict"><div class="lks" role="img" aria-label="说书人刘看山"></div>
-        <div class="bubble"><span class="res ${r.ok?"ok":"half"}">${r.ok?"接住了！":"接住一半"}</span>${esc(r.reason)}
+        <div class="bubble"><span class="res ${resClass}">${resText}</span>${esc(r.reason)}
         ${!r.ok&&goodTitles.length?`<br><span style="color:var(--ink2);font-size:.9em">本派更对路的接法：${goodTitles.join("、")}。</span>`:""}
         <br><span style="color:var(--ink2);font-size:.9em">我只判接没接住，不判谁对。你还站「${esc(me.name)}」吗？</span></div></div>
       <div class="actions">
@@ -785,8 +839,56 @@ function renderDuel(){
     $("switch").onclick = ()=>{ const old=G.stance; G.stance=opp.key; G.cardSel=null; canSwitch ? nextRound(old) : showCard(); };
   }
 }
+function beginJudge(r, id){
+  if (!T.live){
+    judge(r, id);
+    renderDuel();
+    setTimeout(()=>{ if ($("vd")) $("vd").scrollIntoView({behavior:"smooth",block:"center"}); },60);
+    return;
+  }
+  judgeLive(r, id);
+}
+async function judgeLive(r, id){
+  SND.play("clash");
+  r.counter = id;
+  r.pending = true;
+  r.ok = null;
+  r.unknown = false;
+  r.reason = "";
+  renderDuel();
+  const A = mv(r.attack.from), C = mv(id);
+  try{
+    const data = await postLive({
+      phase:"duel",
+      title: T.question,
+      items: livePack && livePack.items,
+      sig: livePack && livePack.sig,
+      attack:{ quote:A.quote, point:A.point, title:A.title },
+      counter:{ quote:C.quote, point:C.point, title:C.title },
+    }, liveAbort && liveAbort.signal);
+    if (data && data.judged === true && typeof data.hit === "boolean"){
+      r.ok = data.hit;
+      r.unknown = false;
+      r.reason = String(data.reason || "").slice(0, 80);
+      if (r.ok) setTimeout(()=>SND.play("ding"),260);
+    } else {
+      r.ok = null;
+      r.unknown = true;
+      r.reason = "这回合没判出来";
+    }
+  }catch(e){
+    if (e && e.name === "AbortError") return;
+    r.ok = null;
+    r.unknown = true;
+    r.reason = "这回合没判出来";
+  }
+  r.pending = false;
+  if (document.body.dataset.view !== "duel") return;
+  renderDuel();
+  setTimeout(()=>{ if ($("vd")) $("vd").scrollIntoView({behavior:"smooth",block:"center"}); },60);
+}
 function judge(r, id){
-  SND.play("clash"); r.counter=id; const g=r.attack.good[id];
+  SND.play("clash"); r.counter=id; r.unknown=false; const g=r.attack.good && r.attack.good[id];
   if (g){ r.ok=true; r.reason=g; setTimeout(()=>SND.play("ding"),260); }
   else { r.ok=false; const A=mv(r.attack.from);
     const C=mv(id); r.reason = r.attack.weak || `${C.kind==="秘籍"?`好一招「${C.title}」`:"好一记过招"}，可惜打偏了！对面攻的是「${A.point}」，这招没正面接住，对面还能追着打。`; }
@@ -797,7 +899,7 @@ function cardData(){
   const k=G.stance, s=S[k];
   const last = [...G.rounds].reverse().find(r=>r.defend===k && r.counter);
   let face;
-  if (last) face = {A:mv(last.attack.from), C:mv(last.counter), ok:last.ok, reason:last.reason};
+  if (last) face = {A:mv(last.attack.from), C:mv(last.counter), ok:last.ok, unknown:!!last.unknown, reason:last.reason};
   else { const a=(P.attacks[k]||[])[0];
     if (a){ const g=Object.keys(a.good)[0]; face={A:mv(a.from), C:g?mv(g):null, ok:null, reason:g?a.good[g]:(a.weak||"")}; } }
   if (!G.cardSel){
@@ -819,9 +921,11 @@ function showCard(){
   const d=cardData(), {k,s,face}=d;
   const faceHtml = face ? `
       <div class="v"><b>${esc(face.A.sect.name)} · ${esc(face.A.title)}</b>：${qt(face.A.quote)}${srcA(face.A)}</div>
-      <div class="v" style="margin-top:6px">${face.ok===null
+      <div class="v" style="margin-top:6px">${face.unknown
+        ? `<b>我用「${esc(face.C.title)}」接——这回合没判出来：</b>${esc(face.reason)}${srcA(face.C)}`
+        : face.ok===null
         ? (face.C?`<b>还没亲自接过。</b>刘看山建议用本派「${esc(face.C.title)}」接：${esc(face.reason)}${srcA(face.C)}`:`<b>还没亲自接过。</b>${esc(face.reason)}`)
-        : `<b>我用「${esc(face.C.title)}」接——${face.ok?"接住了":"接住一半"}：</b>${esc(face.reason)}${srcA(face.C)}`}</div>`
+        : `<b>我用「${esc(face.C.title)}」接——${face.ok?"接住了":"没接住"}：</b>${esc(face.reason)}${srcA(face.C)}`}</div>`
     : `<div class="v">对面还没对本派出过招。</div>`;
   $("card").innerHTML = `
     <div class="h-sec">论点卡</div>
@@ -864,8 +968,9 @@ function cardText(){
   L.push("");
   if (face){
     L.push(`对面最狠一招：${face.A.sect.name}·${face.A.title}：「${face.A.quote}」——${face.A.author}，原回答：${face.A.url}`);
-    if (face.ok===null) L.push(face.C?`我怎么接（还没亲自接过，刘看山建议）：用「${face.C.title}」——${face.reason}（${face.C.author}，原回答：${face.C.url}）`:`我怎么接：${face.reason}`);
-    else L.push(`我怎么接：用「${face.C.title}」，${face.ok?"接住了":"接住一半"}——${face.reason}（${face.C.author}，原回答：${face.C.url}）`);
+    if (face.unknown) L.push(`我怎么接：用「${face.C.title}」，这回合没判出来——${face.reason}（${face.C.author}，原回答：${face.C.url}）`);
+    else if (face.ok===null) L.push(face.C?`我怎么接（还没亲自接过，刘看山建议）：用「${face.C.title}」——${face.reason}（${face.C.author}，原回答：${face.C.url}）`:`我怎么接：${face.reason}`);
+    else L.push(`我怎么接：用「${face.C.title}」，${face.ok?"接住了":"没接住"}——${face.reason}（${face.C.author}，原回答：${face.C.url}）`);
     L.push("");
   }
   const gs = glossOf(L.join("\n")); if (gs.length) L.push("注：" + gs.join("；"), "");

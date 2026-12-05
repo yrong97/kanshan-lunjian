@@ -12,12 +12,62 @@ function questionUrl(raw) {
   return m ? `https://www.zhihu.com/question/${m[1]}` : "";
 }
 
-function score(title) {
-  let s = 0;
-  if (/该不该|值不值|有没有必要|有必要吗|要不要|还值得|如何看待|怎么看|为什么|是否值得|如何评价/.test(title)) s += 3;
-  if (/吗/.test(title)) s += 1;
-  if (/通报|去世|逝世|官宣|任命|获奖|首发|揭牌|暴雨|地震/.test(title)) s -= 3;
-  return s;
+function parseJson(text) {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("直答没有返回能用的结果");
+  const slice = text.slice(start, end + 1);
+  try {
+    return JSON.parse(slice);
+  } catch {
+    return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
+  }
+}
+
+async function askModel(content) {
+  let last = "直答没有按要求作答";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch("https://developer.zhihu.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${loadSecret()}`,
+          "X-Request-Timestamp": String(Math.floor(Date.now() / 1000)),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "zhida-fast-1p5",
+          stream: false,
+          messages: [{ role: "user", content }],
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const data = await res.json();
+      const msg = data.choices && data.choices[0] && data.choices[0].message;
+      const text = (msg && (msg.content || msg.reasoning_content)) || "";
+      if (text && !text.startsWith("我叫知乎直答")) return text;
+      last = data.Message || data.message || last;
+    } catch (err) {
+      last = err.message || last;
+    }
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 4000));
+  }
+  throw new Error(last);
+}
+
+async function keepDebatable(titles) {
+  const parsed = parseJson(await askModel(
+    `下面是知乎热榜。只留下回答里会分成明显几派、可以吵起来的问题。
+不要因为标题里有「如何看待」「如何评价」「意味着什么」「值得关注」就留下。
+这些不要留：票房战报、股价和币价、谁宣布开工或建厂、试验成功、讣告、事故经过、产品发布。
+可以留：该不该、值不值、有没有道理、两难怎么选，而且不是在播报一条刚发生的新闻。
+不够就少留，不要凑满。标题必须逐字来自列表。
+只输出 JSON：{"keep":["原标题"]}
+
+${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`
+  ));
+  const wanted = new Set((Array.isArray(parsed.keep) ? parsed.keep : []).map((t) => String(t).replace(/\s/g, "")));
+  return titles.filter((t) => wanted.has(t.replace(/\s/g, "")));
 }
 
 function json(obj, status = 200) {
@@ -53,12 +103,19 @@ export default async function onRequest(context) {
       const title = String(it.Title || "").trim();
       if (!q || !title || seen.has(q)) return;
       seen.add(q);
-      items.push({ title, url: q, index, score: score(title) });
+      items.push({ title, url: q, index });
     });
-    items.sort((a, b) => b.score - a.score || a.index - b.index);
+    items.sort((a, b) => a.index - b.index);
+    let kept = [];
+    try {
+      const allow = new Set(await keepDebatable(items.map((it) => it.title)));
+      kept = items.filter((it) => allow.has(it.title));
+    } catch {
+      return json({ ok: false, message: "热榜暂时没判出来，你可以自己出题。" });
+    }
     const body = {
       ok: true,
-      items: items.slice(0, 8).map(({ title, url }) => ({ title, url })),
+      items: kept.slice(0, 8).map(({ title, url }) => ({ title, url })),
     };
     if (!body.items.length) return json({ ok: false, message: "热榜里暂时没有能开打的问题，你可以自己出题。" });
     cache = { at: Date.now(), body };
