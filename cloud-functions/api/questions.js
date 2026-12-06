@@ -1,4 +1,9 @@
 let SECRET = process.env.ZHIHU_ACCESS_SECRET || "";
+let budgetUntil = 0;
+
+function timeLeft() {
+  return budgetUntil - Date.now();
+}
 
 function loadSecret() {
   const secret = SECRET || process.env.ZHIHU_ACCESS_SECRET || "";
@@ -41,8 +46,16 @@ function parseJson(text) {
   try {
     return JSON.parse(slice);
   } catch {
-    return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
+    try {
+      return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
+    } catch {
+      throw new Error("直答没有返回能用的结果");
+    }
   }
+}
+
+function badJson(err) {
+  return String((err && err.message) || "") === "直答没有返回能用的结果";
 }
 
 async function askModel(content) {
@@ -64,16 +77,15 @@ async function askModel(content) {
 }
 
 async function orderByMeaning(q, questions) {
-  const parsed = parseJson(await askModel(
-    `用户输入：${q}
+  const prompt = `用户输入：${q}
 下面是搜到的知乎问题。按和用户想问的意思有多接近来排序，最接近的放第一。
 不要按共有几个字来排。问的是同一件事、只是说法不同的，排在只是碰巧有相同词的前面。
 如果用户问的是该不该、值不值得做某事，优先排「做还是不做、值不值得」的问法。不要把「先做 A 还是先做 B」排到「该不该做 A」前面，除非列表里没有更贴的。
 标题必须逐字来自列表。
 只输出 JSON：{"order":["原标题"]}
 
-${questions.map((it) => it.title).join("\n")}`
-  ));
+${questions.map((it) => it.title).join("\n")}`;
+  const rank = (parsed) => {
   const byTitle = new Map(questions.map((it) => [it.title.replace(/\s/g, ""), it]));
   const out = [];
   const used = new Set();
@@ -85,6 +97,13 @@ ${questions.map((it) => it.title).join("\n")}`
   }
   for (const it of questions) if (!used.has(it.url)) out.push(it);
   return out;
+  };
+  try {
+    return rank(parseJson(await askModel(prompt)));
+  } catch (err) {
+    if (!badJson(err) || timeLeft() < 25000) throw err;
+    return rank(parseJson(await askModel(prompt)));
+  }
 }
 
 function json(obj, status = 200) {
@@ -101,6 +120,7 @@ export default async function onRequest(context) {
     return json({ ok: false, message: "没有这个地址" }, 404);
   }
   try {
+    budgetUntil = Date.now() + 100000;
     SECRET = (context.env && context.env.ZHIHU_ACCESS_SECRET) || process.env.ZHIHU_ACCESS_SECRET || SECRET;
     const q = String(url.searchParams.get("q") || "").trim();
     if (!q || q.length > 80) return json({ ok: false, message: "请写一个 80 字以内的题目" }, 400);

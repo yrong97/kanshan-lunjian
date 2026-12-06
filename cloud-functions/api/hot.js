@@ -1,5 +1,10 @@
 let SECRET = process.env.ZHIHU_ACCESS_SECRET || "";
 let cache = { at: 0, body: null };
+let budgetUntil = 0;
+
+function timeLeft() {
+  return budgetUntil - Date.now();
+}
 
 function loadSecret() {
   const secret = SECRET || process.env.ZHIHU_ACCESS_SECRET || "";
@@ -20,13 +25,22 @@ function parseJson(text) {
   try {
     return JSON.parse(slice);
   } catch {
-    return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
+    try {
+      return JSON.parse(slice.replace(/,\s*([}\]])/g, "$1"));
+    } catch {
+      throw new Error("直答没有返回能用的结果");
+    }
   }
 }
 
-async function askModel(content) {
+function badJson(err) {
+  return String((err && err.message) || "") === "直答没有返回能用的结果";
+}
+
+async function askModel(content, once) {
   let last = "直答没有按要求作答";
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const tries = once ? 1 : 2;
+  for (let attempt = 0; attempt < tries; attempt++) {
     try {
       const res = await fetch("https://developer.zhihu.com/v1/chat/completions", {
         method: "POST",
@@ -50,24 +64,30 @@ async function askModel(content) {
     } catch (err) {
       last = err.message || last;
     }
-    if (attempt === 0) await new Promise((r) => setTimeout(r, 4000));
+    if (attempt === 0 && !once) await new Promise((r) => setTimeout(r, 4000));
   }
   throw new Error(last);
 }
 
 async function keepDebatable(titles) {
-  const parsed = parseJson(await askModel(
-    `下面是知乎热榜。只留下回答里会分成明显几派、可以吵起来的问题。
+  const prompt = `下面是知乎热榜。只留下回答里会分成明显几派、可以吵起来的问题。
 不要因为标题里有「如何看待」「如何评价」「意味着什么」「值得关注」就留下。
 这些不要留：票房战报、股价和币价、谁宣布开工或建厂、试验成功、讣告、事故经过、产品发布。
 可以留：该不该、值不值、有没有道理、两难怎么选，而且不是在播报一条刚发生的新闻。
 不够就少留，不要凑满。标题必须逐字来自列表。
 只输出 JSON：{"keep":["原标题"]}
 
-${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`
-  ));
-  const wanted = new Set((Array.isArray(parsed.keep) ? parsed.keep : []).map((t) => String(t).replace(/\s/g, "")));
-  return titles.filter((t) => wanted.has(t.replace(/\s/g, "")));
+${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
+  const picked = (parsed) => {
+    const wanted = new Set((Array.isArray(parsed.keep) ? parsed.keep : []).map((t) => String(t).replace(/\s/g, "")));
+    return titles.filter((t) => wanted.has(t.replace(/\s/g, "")));
+  };
+  try {
+    return picked(parseJson(await askModel(prompt)));
+  } catch (err) {
+    if (!badJson(err) || timeLeft() < 30000) throw err;
+    return picked(parseJson(await askModel(prompt, true)));
+  }
 }
 
 function json(obj, status = 200) {
@@ -84,6 +104,7 @@ export default async function onRequest(context) {
     return json({ ok: false, message: "没有这个地址" }, 404);
   }
   try {
+    budgetUntil = Date.now() + 100000;
     SECRET = (context.env && context.env.ZHIHU_ACCESS_SECRET) || process.env.ZHIHU_ACCESS_SECRET || SECRET;
     if (cache.body && Date.now() - cache.at < 10 * 60 * 1000) return json({ ...cache.body, cached: true });
     const res = await fetch("https://developer.zhihu.com/api/v1/content/hot_list?Limit=30", {

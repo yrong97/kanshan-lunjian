@@ -113,7 +113,7 @@ body[data-view=judge] #v-judge, body[data-view=duel] #v-duel, body[data-view=car
 .steps i{width:16px;height:2px;background:rgba(30,80,70,.25);display:inline-block}
 .livebar{position:relative;z-index:6;margin:10px 44px 0;padding:8px 14px;background:rgba(252,253,250,.95);border:1px solid var(--line);border-left:6px solid var(--red);font-size:15px;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .livebar.wrap{white-space:normal}
-#retrySplit[hidden],#oathNoted[hidden]{display:none !important}
+#retrySplit[hidden],#oathNoted[hidden],#switchHome[hidden]{display:none !important}
 .livebar[hidden]{display:none}
 
 /* ---------- 开场 ---------- */
@@ -365,7 +365,7 @@ body:not([data-view=sect]) .next{display:none}
   <div class="h-sec" style="font-size:32px;margin-top:28px">押一注</div>
   <div class="sub">你猜这题哪派人最多？全部分完再揭晓。</div>
   <div id="betChoices" class="choice"></div>
-  <div class="actions"><button class="btn ghost" id="oathSkip" type="button">先不表态</button><button class="btn" id="retrySplit" type="button" hidden>再试一次</button></div>
+  <div class="actions"><button class="btn ghost" id="oathSkip" type="button">先不表态</button><button class="btn" id="retrySplit" type="button" hidden>再试一次</button><button class="btn" id="switchHome" type="button" hidden>回首页</button></div>
   <p class="sub" id="oathNoted" hidden></p>
 </div></section>
 
@@ -482,6 +482,7 @@ window.addEventListener("popstate", (ev) => {
   if (s !== "play" && liveAbort) liveAbort.abort();
   stopTick();
   $("retrySplit").hidden = true;
+  $("switchHome").hidden = true;
   $("waitbar").hidden = true;
   if (s === "home") $("liveMsg").textContent = "";
   if (s !== "play") document.body.dataset.view = "home";
@@ -495,6 +496,7 @@ $("toHome").onclick = ()=>{
   if (liveAbort) liveAbort.abort();
   stopTick();
   $("retrySplit").hidden = true;
+  $("switchHome").hidden = true;
   $("waitbar").hidden = true;
   $("liveMsg").textContent = "";
   go("home");
@@ -505,6 +507,7 @@ $("goBack").onclick = ()=>{
   if (liveAbort) liveAbort.abort();
   stopTick();
   $("retrySplit").hidden = true;
+  $("switchHome").hidden = true;
   $("waitbar").hidden = true;
   $("liveMsg").textContent = "";
   go("home");
@@ -604,8 +607,43 @@ function writeClientCache(url, split, items, sig){
     }));
   }catch(e){}
 }
+const SWITCH_MSG = "这道题刘看山没接住，换一题试试";
+function needSwitch(data){
+  if (!data) return false;
+  if (data.home) return true;
+  const m = String(data.message || "");
+  return m === SWITCH_MSG || m.indexOf("直答没有返回能用的结果") >= 0;
+}
+function showSwitchHome(){
+  retryLeft = null;
+  $("retrySplit").hidden = true;
+  $("switchHome").hidden = false;
+  $("waitbar").hidden = false;
+  $("waitbar").classList.add("wrap");
+  $("waitbar").textContent = SWITCH_MSG;
+  if (!$("oathSkip").disabled) $("oathSay").textContent = SWITCH_MSG;
+}
+function clearRoundResidue(){
+  roundGen += 1;
+  if (liveAbort) liveAbort.abort();
+  stopTick();
+  retryLeft = null;
+  roundReady = null;
+  roundShown = false;
+  livePack = null;
+  oathState = { stance:"", side:"", bet:"", t0:0 };
+  $("retrySplit").hidden = true;
+  $("switchHome").hidden = true;
+  $("oathNoted").hidden = true;
+  $("waitbar").textContent = "";
+  $("waitbar").classList.remove("wrap");
+  $("waitbar").hidden = true;
+  $("liveMsg").textContent = "";
+  $("qline").textContent = "";
+}
 function failRound(msg){
   const t = zhMsg(msg, "这一局没跑通");
+  $("switchHome").hidden = true;
   if (!$("oathSkip").disabled) $("oathSay").textContent = t;
   $("waitbar").hidden = false;
   $("waitbar").classList.add("wrap");
@@ -613,6 +651,7 @@ function failRound(msg){
 }
 function showManualRetry(job){
   retryLeft = job;
+  $("switchHome").hidden = true;
   $("retrySplit").hidden = false;
   $("retrySplit").disabled = false;
   $("waitbar").hidden = false;
@@ -689,6 +728,7 @@ function showOath(title){
   $("oathSkip").textContent = "先不表态";
   $("oathNoted").hidden = true;
   $("retrySplit").hidden = true;
+  $("switchHome").hidden = true;
   setStep("fetch");
   go("oath");
 }
@@ -770,7 +810,8 @@ async function fetchWithRetry(gen, title, url, signal){
     if (fetched.ok && fetched.cached && fetched.topic) return fetched;
     if (fetched.ok) return fetched;
     if (!fetched.retry || autos >= 2) {
-      if (fetched.retry) showManualRetry({ kind:"fetch", gen, title, url });
+      if (needSwitch(fetched)) showSwitchHome();
+      else if (fetched.retry) showManualRetry({ kind:"fetch", gen, title, url });
       else failRound(fetched.message);
       return null;
     }
@@ -802,7 +843,8 @@ async function runSplit(gen, title, fetched, url, signal){
       return;
     }
     if (!split.retry || autos >= 2) {
-      if (split.retry) showManualRetry({ kind:"split", gen, title, fetched, url });
+      if (needSwitch(split)) showSwitchHome();
+      else if (split.retry) showManualRetry({ kind:"split", gen, title, fetched, url });
       else failRound(split.message);
       return;
     }
@@ -843,6 +885,7 @@ async function startRound(title, url){
   showOath(title);
   remember("play");
   $("retrySplit").hidden = true;
+  $("switchHome").hidden = true;
   try{
     const fetched = await fetchWithRetry(gen, title, url, signal);
     if (!fetched || gen !== roundGen) return;
@@ -856,6 +899,7 @@ async function continueRetry(){
   const job = retryLeft;
   if (!job || job.gen !== roundGen) return;
   $("retrySplit").hidden = true;
+  $("switchHome").hidden = true;
   retryLeft = null;
   const signal = liveAbort.signal;
   try{
@@ -934,6 +978,11 @@ $("oathSkip").onclick = ()=>{
   enterIfReady();
 };
 $("retrySplit").onclick = ()=>{ continueRetry(); };
+$("switchHome").onclick = ()=>{
+  clearRoundResidue();
+  go("home");
+  if (!history.state || history.state.kslj !== "home") history.pushState({kslj:"home"}, "");
+};
 loadHot();
 
 /* ======================= ② 开场 ======================= */

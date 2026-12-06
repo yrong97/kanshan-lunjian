@@ -249,12 +249,30 @@ function readItems(raw) {
   return items;
 }
 
+function badJson(err) {
+  return String((err && err.message) || "") === "直答没有返回能用的结果";
+}
+
+function missError() {
+  const err = new Error("这道题刘看山没接住，换一题试试");
+  err.home = true;
+  return err;
+}
+
 async function askJson(prompt) {
   try {
     return parseJson(await askModel(prompt));
   } catch (err) {
-    if (err && err.retry) throw err;
-    return parseJson(await askModel(prompt + "\n只输出 JSON，不要解释。"));
+    if (err && (err.retry || err.quota || err.home)) throw err;
+    if (!badJson(err)) return parseJson(await askModel(prompt + "\n只输出 JSON，不要解释。"));
+    if (timeLeft() < 25000) throw missError();
+    try {
+      return parseJson(await askModel(prompt));
+    } catch (again) {
+      if (again && (again.retry || again.quota)) throw again;
+      if (badJson(again)) throw missError();
+      throw again;
+    }
   }
 }
 
@@ -876,6 +894,9 @@ export default async function onRequest(context) {
       return json({ ...built, seconds: (Date.now() - t0) / 1000 });
     });
   } catch (err) {
+    if ((err && err.home) || badJson(err)) {
+      return json({ ok: false, home: true, message: "这道题刘看山没接住，换一题试试" });
+    }
     const retry = !!(err && err.retry);
     return json(
       { ok: false, retry, message: retry ? "人有点多，刘看山喘口气" : zhError(err && err.message) },
