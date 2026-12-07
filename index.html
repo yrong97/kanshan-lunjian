@@ -102,6 +102,8 @@ body[data-view=judge] #v-judge, body[data-view=duel] #v-duel, body[data-view=car
 .hot-list button,.qpick{display:block;width:100%;text-align:left;font:inherit;font-weight:700;font-size:16px;line-height:1.5;padding:10px 14px 10px 18px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer;overflow:visible}
 .hot-list button span,.qpick span{display:inline-block;padding-left:2px}
 .hot-list button,.hot-list button span,.qpick,.qpick span,.live-box input,.choice input,#oathQ,#qline{font-family:"Songti SC","STSong","Noto Serif SC",serif}
+.topic.fullfont,.topic.fullfont h3,.topic.fullfont .meta,.topic.fullfont .tag,.topic.fullfont .btn,
+body[data-fullfont="1"] .sheet,body[data-fullfont="1"] .sheet h1,body[data-fullfont="1"] .sheet h2,body[data-fullfont="1"] .sheet h3,body[data-fullfont="1"] .sheet h4,body[data-fullfont="1"] .sheet p,body[data-fullfont="1"] .sheet button,body[data-fullfont="1"] .sheet .claim,body[data-fullfont="1"] .sheet .bubble,body[data-fullfont="1"] .livebar{font-family:"Songti SC","STSong","Noto Serif SC",serif}
 .choice{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .choice button{font:inherit;font-weight:800;font-size:18px;padding:10px 18px;border-radius:4px;border:1px solid var(--line);background:#fff;cursor:pointer}
 .choice button.on{border-color:var(--red);color:var(--red)}
@@ -404,6 +406,7 @@ body:not([data-view=sect]) .next{display:none}
 
 <script src="data.js"></script>
 <script src="data_AI伴侣.js"></script>
+<script src="data_AI失业.js"></script>
 <script src="sound.js"></script>
 <script>
 /* ======================= 数据（全部来自 data.js：门派结果.json 原样嵌入） ======================= */
@@ -473,7 +476,7 @@ useTopic(0);
 
 /* ======================= 状态 ======================= */
 const G = {cur:0, seen:new Set(), pick:null, first:null, stance:null, rounds:[], used:new Set(), duelSel:null, cardSel:null, watched:false};
-function go(v){ SND.play("paper"); document.body.dataset.view=v; window.scrollTo(0,0); syncBack(); }
+function go(v){ SND.play("paper"); document.body.dataset.view=v; if (v==="home") document.body.dataset.fullfont=""; window.scrollTo(0,0); syncBack(); }
 function picking(){ return !!($("liveMsg") && $("liveMsg").querySelector(".qpick")); }
 function syncBack(){ $("goBack").hidden = document.body.dataset.view === "home" && !picking(); }
 function remember(kind){ if (history.state && history.state.kslj === kind) return; history.pushState({kslj:kind}, ""); }
@@ -486,7 +489,7 @@ window.addEventListener("popstate", (ev) => {
   $("switchHome").hidden = true;
   $("waitbar").hidden = true;
   if (s === "home") $("liveMsg").textContent = "";
-  if (s !== "play") document.body.dataset.view = "home";
+  if (s !== "play") { document.body.dataset.view = "home"; document.body.dataset.fullfont = ""; }
   window.scrollTo(0,0);
   syncBack();
 });
@@ -519,7 +522,7 @@ $("snd").onclick = ()=>{ toast(SND.toggle()?"声音已开":"声音已关"); };
 const topicCard = (i) => { const t=TOPICS[i].topic, p=TOPICS[i].preset, cast=castOf(t,p);
   const tag = i===0 ? "今日论题" : (p.card&&p.card.tag) || `论题 ${i+1}`;
   const meta = i===0 ? `知乎 3 个同题问题 · 共 726 条回答<br>精读 ${t.stats["回答总数（本次分析）"]} 条高赞 · 吵成 ${t.sects.length} 大门派` : p.card.meta;
-  return `<div class="topic ${i===0?"main":""}"><span class="tag">${esc(tag)}</span>
+  return `<div class="topic ${i===0?"main":""}${p.fullfont?" fullfont":""}"><span class="tag">${esc(tag)}</span>
     <h3>${esc(t.question)}</h3>
     <div class="meta">${meta}</div>
     <div class="faces">${p.sectKeys.map(k=>imgOf(cast,k)).join("")}</div>
@@ -991,6 +994,7 @@ function startTopic(i){
   livePack = null;
   $("waitbar").hidden = true;
   useTopic(i);
+  document.body.dataset.fullfont = (P && P.fullfont) ? "1" : "";
   Object.assign(G, {cur:0, seen:new Set(), pick:null, first:null, stance:null, rounds:[], used:new Set(), duelSel:null, cardSel:null, watched:false});
   const n = CN[KEYS.length] || KEYS.length;
   $("qline").textContent = "今日论题：" + T.question;
